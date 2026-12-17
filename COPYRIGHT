@@ -1,0 +1,16 @@
+tsema
+Copyright (C) 2026 Andrea Capitanelli <andrea.cap.dev@icloud.com>
+
+Original contributions to tsema are licensed under the GNU General Public
+License, version 3 only (GPL-3.0-only). See LICENSE for the complete terms.
+
+Dependencies and third-party materials retain their respective terms.
+
+Public-domain data exception
+
+The bundled CSV at examples/models/us-consumption/data.csv contains
+public-domain data selected from the statsmodels macrodata dataset (v0.14.6),
+compiled by Skipper Seabold. The two series come from Federal Reserve Economic
+Data (FRED), Federal Reserve Bank of St. Louis. Upstream declaration:
+https://github.com/statsmodels/statsmodels/blob/v0.14.6/statsmodels/datasets/macrodata/data.py
+See examples/models/us-consumption/README.md for the precise series and provenance.

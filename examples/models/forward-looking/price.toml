@@ -1,0 +1,20 @@
+name = "forward-looking-price"
+equation_files = ["price.eq"]
+
+[[variables]]
+name = "dividend"
+role = "exo"
+
+[[parameters]]
+name = "discount"
+value = 0.5
+
+[[data.series]]
+name = "dividend"
+file = "dividends.csv"
+calendar = { kind = "fixed", freq = "Q" }
+
+[[data.series]]
+name = "price"
+file = "terminal.csv"
+calendar = { kind = "fixed", freq = "Q" }

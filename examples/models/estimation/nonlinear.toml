@@ -1,0 +1,10 @@
+name = "nonlinear-response"
+equation_files = ["nonlinear.eq"]
+
+[[variables]]
+name = "x"
+role = "exo"
+
+[[parameters]]
+name = "p"
+bounds = [-2.0, 2.0]

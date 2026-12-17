@@ -1,0 +1,11 @@
+name = "us-consumption-growth"
+equation_files = ["growth.eq"]
+[[variables]]
+name = "income_growth"
+role = "exo"
+[[parameters]]
+name = "a"
+[[parameters]]
+name = "persistence"
+[[parameters]]
+name = "income_effect"

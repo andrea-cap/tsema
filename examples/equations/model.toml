@@ -1,0 +1,19 @@
+# Analytical inventory model with a lagged stock and an external inflow.
+name = "inventory-accounting"
+
+[[variables]]
+name = "inventory"
+role = "endo"
+
+[[variables]]
+name = "delivery"
+role = "exo"
+
+[[parameters]]
+name = "retention"
+value = 0.75
+bounds = [0.0, 1.0]
+
+[[equations]]
+output = "inventory"
+expression = "retention * lag(inventory, 1) + delivery"

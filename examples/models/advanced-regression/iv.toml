@@ -1,0 +1,22 @@
+name = "instrumental-variables"
+equation_files = ["regression.eq"]
+
+[[variables]]
+name = "in"
+role = "exo"
+
+[[variables]]
+name = "z"
+role = "exo"
+
+[[parameters]]
+name = "a"
+
+[[parameters]]
+name = "b"
+
+[[regressions]]
+equation = "out"
+estimate = ["a", "b"]
+method = "iv"
+instruments = ["1", "z"]

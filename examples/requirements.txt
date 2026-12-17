@@ -1,0 +1,3 @@
+# Optional empirical diagnostics; not a TSEMA runtime dependency.
+statsmodels==0.15.0
+patsy==1.0.3

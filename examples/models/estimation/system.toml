@@ -1,0 +1,19 @@
+name = "shared-slope"
+equation_files = ["system.eq"]
+
+[[variables]]
+name = "x"
+role = "exo"
+
+[[variables]]
+name = "w"
+role = "exo"
+
+[[parameters]]
+name = "a"
+
+[[parameters]]
+name = "b"
+
+[[parameters]]
+name = "c"

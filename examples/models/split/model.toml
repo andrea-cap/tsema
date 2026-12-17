@@ -1,0 +1,42 @@
+name = "inventory-response"
+equation_files = ["system.eq"]
+
+[metadata]
+description = "Original analytical recurrence: quarterly responses 4, 6, 8, 10"
+
+[solver]
+method = "newton"
+linear_solver = "auto"
+residual_atol = 1e-11
+residual_rtol = 1e-11
+
+[[variables]]
+name = "driver"
+role = "exo"
+
+[[parameters]]
+name = "a"
+value = 1.0
+
+[[parameters]]
+name = "persistence"
+value = 0.5
+bounds = [0.0, 0.99]
+
+[data.metadata]
+purpose = "original synthetic history"
+
+[[data.series]]
+name = "out"
+file = "history.csv"
+column = "out"
+calendar = { kind = "fixed", freq = 4 }
+metadata = { unit = "index" }
+csv = { delimiter = ";", decimal_separator = "," }
+
+[[data.series]]
+name = "driver"
+file = "drivers.csv"
+column = "driver"
+calendar = { kind = "fixed", freq = 4 }
+csv = { delimiter = ";", decimal_separator = "," }

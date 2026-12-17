@@ -1,0 +1,24 @@
+name = "dynamic-response"
+equation_files = ["macro.eq"]
+
+[[variables]]
+name = "in"
+role = "exo"
+
+[[parameters]]
+name = "a"
+value = 1.0
+
+[[parameters]]
+name = "persistence"
+value = 0.5
+
+[[data.series]]
+name = "out"
+file = "history.csv"
+calendar = { kind = "fixed", freq = "Q" }
+
+[[data.series]]
+name = "in"
+file = "inputs.csv"
+calendar = { kind = "fixed", freq = "Q" }

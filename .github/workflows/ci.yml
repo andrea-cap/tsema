@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  push:
+    branches: [dev, master]
+  pull_request:
+    branches: [dev, master]
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.12', '3.13', '3.14']
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+      SOURCE_DATE_EPOCH: '1704067200'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9
+        with:
+          version: '0.13.8'
+          python-version: ${{ matrix.python }}
+      - run: uv venv
+      - run: uv sync --locked --extra pandas --group dev
+      - name: Install optional empirical example tools
+        run: uv pip install --python .venv/bin/python -r examples/requirements.txt
+      - run: .venv/bin/ruff check src tests scripts examples
+      - run: .venv/bin/ruff format --check src tests scripts examples
+      - run: .venv/bin/mypy src/tsema
+      - name: Build and check documentation
+        run: |
+          .venv/bin/python scripts/build_documentation.py
+          git diff --exit-code -- docs/api-reference/api.md
+      - run: .venv/bin/python -m pytest tests --doctest-modules src/tsema --cov=tsema --cov-fail-under=90
+      - run: .venv/bin/python examples/econometrics.py
+      - run: .venv/bin/python -W error::DeprecationWarning -W error::FutureWarning examples/us_consumption.py --ecm
+      - name: Audit known dependency vulnerabilities
+        run: .venv/bin/python -m pip_audit --skip-editable --progress-spinner off
+      - name: Build distributions
+        run: uv build --no-sources --build-constraints scripts/build-constraints.txt
+      - name: Rebuild with identical inputs
+        run: uv build --no-sources --out-dir "${RUNNER_TEMP}/tsema-repro" --build-constraints scripts/build-constraints.txt
+      - name: Inspect and smoke-test wheel
+        run: .venv/bin/python scripts/check_artifacts.py dist --compare "${RUNNER_TEMP}/tsema-repro"
+      - name: Save verified release distributions
+        if: github.ref_type == 'tag' && matrix.python == '3.12'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: distributions
+          path: |
+            dist/*.whl
+            dist/*.tar.gz
+          if-no-files-found: error
+          overwrite: true

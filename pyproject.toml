@@ -1,0 +1,95 @@
+[project]
+name = "tsema"
+version = "1.0.0"
+description = "Regular time series and equation-based econometric analysis"
+readme = "README.md"
+authors = [{ name = "Andrea Capitanelli", email = "andrea.cap.dev@icloud.com" }]
+license = "GPL-3.0-only"
+license-files = ["LICENSE", "COPYRIGHT"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Programming Language :: Python :: 3 :: Only",
+]
+requires-python = ">=3.12"
+dependencies = ["numpy>=2.0,<3", "scipy>=1.14,<2"]
+
+[project.urls]
+Documentation = "https://github.com/andrea-cap/tsema/blob/master/docs/README.md"
+Source = "https://github.com/andrea-cap/tsema"
+Issues = "https://github.com/andrea-cap/tsema/issues"
+
+[project.optional-dependencies]
+pandas = ["pandas>=2.2.2,<4"]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "pytest-cov>=6",
+    "ruff>=0.11",
+    "mypy>=1.15",
+    "hatchling>=1.27",
+    "packaging>=24",
+    "pip-audit>=2.9",
+    "bump-my-version>=1.8.1,<2",
+]
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/tsema"]
+
+[tool.hatch.build.targets.sdist]
+include = ["/src", "/tests", "/examples", "/scripts", "/README.md", "/LICENSE", "/COPYRIGHT", "/pyproject.toml", "/uv.lock", "/CONTRIBUTING.md", "/docs"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["--strict-markers", "-ra"]
+markers = ["requirement(ids): independently specified requirement identifiers"]
+
+[tool.mypy]
+files = ["src/tsema"]
+check_untyped_defs = true
+disallow_untyped_defs = true
+
+[[tool.mypy.overrides]]
+module = ["pandas", "pandas.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = ["scipy", "scipy.*"]
+ignore_missing_imports = true
+
+[tool.ruff]
+target-version = "py312"
+line-length = 88
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "UP"]
+
+[tool.bumpversion]
+current_version = "1.0.0"
+parse = '(?P<major>\d+)\.(?P<minor>\d+)\.(?P<patch>\d+)(?:(?P<release>rc)(?P<build>\d+))?'
+serialize = ["{major}.{minor}.{patch}{release}{build}", "{major}.{minor}.{patch}"]
+commit = true
+tag = true
+tag_name = "v{new_version}"
+message = "Release {new_version}"
+allow_dirty = false
+push_tag = false
+pre_commit_hooks = ["uv lock", "git add uv.lock"]
+
+[tool.bumpversion.parts.release]
+values = ["rc", "final"]
+optional_value = "final"
+first_value = "final"
+
+[tool.bumpversion.parts.build]
+first_value = "1"
+optional_value = "1"
+
+[[tool.bumpversion.files]]
+filename = "pyproject.toml"
+search = "\nversion = \"{current_version}\"\n"
+replace = "\nversion = \"{new_version}\"\n"

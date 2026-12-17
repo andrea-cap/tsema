@@ -1,0 +1,12 @@
+name = "distributed-response"
+equation_files = ["pdl.eq"]
+
+[[variables]]
+name = "in"
+role = "exo"
+
+[[parameters]]
+name = "b0"
+
+[[parameters]]
+name = "b1"

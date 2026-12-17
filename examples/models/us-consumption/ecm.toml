@@ -1,0 +1,15 @@
+name = "us-consumption-conditional-ecm"
+equation_files = ["ecm.eq"]
+[[variables]]
+name = "income"
+role = "exo"
+[[parameters]]
+name = "long_run_intercept"
+[[parameters]]
+name = "long_run"
+[[parameters]]
+name = "a"
+[[parameters]]
+name = "adjustment"
+[[parameters]]
+name = "short_run"

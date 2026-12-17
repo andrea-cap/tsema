@@ -1,0 +1,40 @@
+name = "inventory-response"
+equations = ["out = a + persistence * lag(out, 1) + driver"]
+
+[metadata]
+description = "Original analytical recurrence: quarterly responses 4, 6, 8, 10"
+
+[solver]
+method = "newton"
+linear_solver = "auto"
+residual_atol = 1e-11
+residual_rtol = 1e-11
+
+[[variables]]
+name = "driver"
+role = "exo"
+
+[[parameters]]
+name = "a"
+value = 1.0
+
+[[parameters]]
+name = "persistence"
+value = 0.5
+bounds = [0.0, 0.99]
+
+[data.metadata]
+purpose = "original synthetic history"
+
+[[data.series]]
+name = "out"
+calendar = { kind = "fixed", freq = 4 }
+start = "2019-P04"
+values = [2.0]
+metadata = { unit = "index" }
+
+[[data.series]]
+name = "driver"
+calendar = { kind = "fixed", freq = 4 }
+start = "2020-P01"
+values = [2.0, 3.0, 4.0, 5.0]

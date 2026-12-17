@@ -1,0 +1,12 @@
+name = "conditional-error-correction"
+equation_files = ["model.eq"]
+[[variables]]
+name = "x"
+role = "exo"
+[[parameters]]
+name = "long_run"
+value = 1.5
+[[parameters]]
+name = "adjustment"
+[[parameters]]
+name = "short_run"
