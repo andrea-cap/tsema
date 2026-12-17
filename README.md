@@ -3,7 +3,7 @@
 [![CI](https://github.com/andrea-cap/tsema/actions/workflows/ci.yml/badge.svg)](https://github.com/andrea-cap/tsema/actions/workflows/ci.yml)
 [![Python ≥ 3.12](https://img.shields.io/badge/python-%E2%89%A53.12-blue?logo=python)](#install)
 [![License: GPL-3.0-only](https://img.shields.io/badge/license-GPL--3.0--only-blue)](https://github.com/andrea-cap/tsema/blob/master/LICENSE)
-[![Total PyPI downloads](https://static.pepy.tech/badge/tsema)](https://pepy.tech/projects/tsema)
+[![Total PyPI downloads](https://img.shields.io/pepy/dt/tsema?label=PyPI%20downloads)](https://pypi.org/project/tsema/)
 
 TSEMA (**Time Series and Econometric Modeling and Analysis**) is a Python library
 for time series analysis, econometric estimation and model simulation. Its main
