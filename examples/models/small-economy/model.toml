@@ -18,13 +18,6 @@ unit = "billion constant-price currency units per quarter"
 name = "income"
 unit = "billion constant-price currency units per quarter"
 
-[[parameters]]
-name = "c0"
-[[parameters]]
-name = "persistence"
-[[parameters]]
-name = "propensity"
-[[parameters]]
-name = "i0"
-[[parameters]]
-name = "accelerator"
+[estimate]
+consumption = ["c0", "persistence", "propensity"]
+investment = ["i0", "accelerator"]

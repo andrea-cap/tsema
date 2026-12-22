@@ -26,10 +26,10 @@ def main() -> None:
     model = Model.from_equations(
         "y = a + b*x",
         inputs=("x",),
-        parameters={"a": None, "b": None},
+        estimate=("a", "b"),
         data=Dataset(data),
     )
-    estimated = model.fit(index=index, estimate=("a", "b"))
+    estimated = model.fit(index=index)
     print({name: round(value, 6) for name, value in estimated.parameters.items()})
     # {'a': 1.5, 'b': 2.0}
     horizon = PeriodIndex(index.calendar, start=(2014, 1), length=1)

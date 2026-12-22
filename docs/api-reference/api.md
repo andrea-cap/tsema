@@ -203,7 +203,7 @@ Estimate declared equations on an explicit observation sample.
   OLS coefficient selection without AR-error settings: a tuple for one equation,
   or an equation-to-coefficient-tuples mapping. Cannot replace stored
   regression settings or bypass coefficient restrictions. Mutually
-  exclusive with regressions. Default is None.
+  exclusive with regressions. Omit both to use the model defaults.
 
 - **`regressions`** (tuple[RegressionSpec, ...] | None, optional)
   Regression declarations selecting estimated coefficients, instruments,
@@ -269,7 +269,7 @@ Estimate a linear equation system jointly on a common observation sample.
   Coefficient tuples by equation, or a tuple for a single-equation
   model. Shared names are estimated jointly. Cannot replace stored
   regressions; mutually exclusive with regressions. Global equalities
-  remain enforced. Default is None.
+  remain enforced. Omit both arguments to use the model defaults.
 
 - **`regressions`** (tuple[RegressionSpec, ...] | None, optional)
   Complete call-level replacement of stored declarations. Must be
@@ -329,8 +329,9 @@ Estimate parameters of smooth observed nonlinear equations.
   Coefficient tuple for the selected equations, or a mapping from each
   equation to its coefficient tuple.
   A mapping selects equations too and must list each shared estimated
-  name wherever used; mutually exclusive with equations. None uses
-  initial's names. Calibrate other parameters. Default is None.
+  name wherever used. When both estimate and equations are omitted,
+  the model selection applies if present. Otherwise initial supplies
+  the coefficient names. Calibrate other parameters.
 
 - **`equations`** (tuple[str, ...] | None, optional)
   Endogenous equation names in residual order. None selects all equations
@@ -648,7 +649,7 @@ Inspect required observation coverage without fitting or solving.
 #### Model.from_equations
 
 ```text
-from_equations(equations: str, *, inputs: str | Sequence[str]=(), parameters: Mapping[str, float | None] | None=None, data: Dataset | None=None, name: str='model', limits: ExpressionLimits | None=None) -> Model
+from_equations(equations: str, *, inputs: str | Sequence[str]=(), parameters: Mapping[str, float | None | _ParameterOptions] | None=None, estimate: tuple[str, ...] | Mapping[str, tuple[str, ...]] | None=None, data: Dataset | None=None, name: str='model', limits: ExpressionLimits | None=None) -> Model
 ```
 
 Build a model from readable equations and explicit input names.
@@ -663,13 +664,21 @@ Build a model from readable equations and explicit input names.
 - **`inputs`** (str | Sequence[str], optional)
   Exogenous variable names, in declaration order. Defaults to no inputs.
   Equation outputs declare endogenous variables; other names must be
-  listed here or in parameters. Supply one name as "income" or several
+  listed here, in parameters or in estimate. Supply one name as "income" or several
   names as an ordered sequence such as ("income", "spending").
 
-- **`parameters`** (Mapping[str, float | None] | None, optional)
-  Named scalar parameters and calibrated values. None declares no
-  parameters; a None value requires an explicit value at solve time
-  or a separate estimation declaration.
+- **`parameters`** (mapping, optional)
+  Map names to calibrated numbers, None for unvalued coefficients,
+  or mappings with value and/or bounds, e.g. {"b": {"bounds": (0, 1)}}.
+  Linear fits check bounds after estimation. Nonlinear least squares
+  can enforce bounds during optimization. Default is None.
+
+- **`estimate`** (tuple[str, ...] | Mapping[str, tuple[str, ...]] | None, optional)
+  Declare coefficients and select them by default when fitting.
+  Use ("a", "b") for one equation or {"y": ("a", "b")} to select
+  equations by output name. Explicit parameter properties are retained.
+  A selected calibrated coefficient is re-estimated without changing
+  the model. None stores no selection.
 
 - **`data`** (Dataset | None, optional)
   Observed data to store with the model. None creates an empty dataset;
@@ -705,8 +714,8 @@ Build a model from readable equations and explicit input names.
 Uses the existing equation parser and canonical validation. No Python
 code is executed. For branches, variable bounds or observation
 transformations, construct ModelSpec directly or load a TOML model.
-Select coefficients and regression settings when calling fit; solver
-settings can be supplied explicitly to solve.
+Call-level selections override the default for one fit. Supply explicit
+regressions for instruments, AR errors or equation-specific samples.
 
 **Examples**
 
@@ -3936,6 +3945,11 @@ Validated immutable model registry, independent of data and frontends.
   Finite parsing and expression-expansion budgets. Default is
   ExpressionLimits().
 
+- **`default_estimate`** (tuple, optional)
+  Ordered pairs of equation name and coefficient tuple. These declare
+  missing parameters and select equations and coefficients for fitting.
+  Mutually exclusive with regressions. Default is empty.
+
 #### ModelSpec.endogenous
 
 ```text
@@ -4206,8 +4220,9 @@ Fit observed model equations jointly, allowing shared nonlinear parameters.
   Parameter tuple for all selected equations, or a mapping from equations
   to parameter tuples. A mapping also selects equations and must list
   shared estimated names in every
-  equation that uses them; mutually exclusive with equations. None uses
-  the initial mapping's names. Calibrate other parameters. Default is None.
+  equation that uses them. A mapping excludes the equations argument.
+  Omit both to use the model selection if present. Calibrate other
+  parameters. Default is None.
 
 - **`equations`** (tuple[str, ...] | None, optional)
   Endogenous equation names in residual order. None selects all equations
@@ -4226,8 +4241,8 @@ Fit observed model equations jointly, allowing shared nonlinear parameters.
 
 **Notes**
 
-Without an estimate selection, the initial mapping selects parameters and
-equations defaults to all model equations. An estimate mapping selects both
+When neither a call nor the model selects coefficients, initial supplies
+their names and all equations are used unless equations is provided. An estimate mapping selects both
 coefficients and equations. Every selected period is used. Bounds come from Parameter;
 coefficient equalities involving estimated parameters require explicit model
 reparameterization. AR/IV declarations are not silently converted to NLS.
@@ -5248,7 +5263,7 @@ Load a TOML model with optional observations and solver configuration.
 
 Equation and CSV references resolve relative to the TOML directory under
 the caller's path and byte limits. Equations declare endogenous outputs;
-inputs and parameters remain explicit. Missing observations create an
+inputs require declarations. Estimated coefficients can be declared by estimate. Missing observations create an
 empty dataset and omitted solver settings use SolverOptions defaults.
 Parameters without values may be estimated or supplied when computing.
 Loading never fits or solves the model.
@@ -5341,7 +5356,8 @@ Parse the mathematical specification from a TOML model document.
 
 Only declarative domain objects are returned. This function does not bind
 data, estimate parameters or simulate the model. Equation outputs declare
-endogenous variables; input variables and parameters remain explicit.
+endogenous variables. Declare inputs explicitly. Coefficients listed in
+estimate need separate declarations only for calibrated values or bounds.
 The same format is accepted by Model.from_file. Optional data and solver
 declarations are validated but are not returned; external observational
 files are not opened. Referenced equation files are necessary to build the

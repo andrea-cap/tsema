@@ -28,14 +28,9 @@ role = "exo"
 name = "w"
 role = "exo"
 
-[[parameters]]
-name = "a"
-
-[[parameters]]
-name = "b"
-
-[[parameters]]
-name = "c"
+[estimate]
+y = ["a", "b"]
+z = ["c", "b"]
 ```
 
 **`system.eq`**:
@@ -45,8 +40,8 @@ y = a + b*x
 z = c + b*w
 ```
 
-The outputs `y` and `z` are declared by the equations. Parameters without values
-will be selected explicitly for estimation. Load the model and supply observed data:
+The outputs `y` and `z` are declared by the equations. The `[estimate]` table
+declares three coefficients. Both equations use the same slope `b`. Load the model and supply observed data:
 
 ```python
 import numpy as np
@@ -61,7 +56,6 @@ data = Dataset({
 model = Model.from_file("system.toml")
 joint = model.fit_system(
     data=data, index=data["x"].index,
-    estimate={"y": ("a", "b"), "z": ("c", "b")},
     error_covariance=[[2, 0.5], [0.5, 1]],
 )
 assert joint.names == ("a", "b", "c")
@@ -93,6 +87,9 @@ equation_files = ["nonlinear.eq"]
 name = "x"
 role = "exo"
 
+[estimate]
+y = ["p"]
+
 [[parameters]]
 name = "p"
 bounds = [-2.0, 2.0]
@@ -115,7 +112,7 @@ observations = Dataset({
 })
 estimated = nonlinear.fit_nonlinear(
     data=observations, index=observations["x"].index,
-    initial={"p": 0.1}, estimate={"y": ("p",)},
+    initial={"p": 0.1},
 )
 np.testing.assert_allclose(estimated.coefficients, [0.4], atol=1e-9)
 problem = nonlinear.prepare(
@@ -178,9 +175,10 @@ added. Array rows must already represent the same observations.
 
 ## Nonlinear parameters
 
-Pass starting values in `initial`. If you omit `estimate`, TSEMA estimates the
-parameters named in `initial`. If you supply `estimate`, the names must agree
-exactly. Calibrate every other parameter. Supply the observed paths, including
+Pass starting values in `initial`. If you omit both `estimate` and `equations`,
+TSEMA uses the model's default selection when available. Otherwise, without
+an explicit selection, the names in `initial` determine which coefficients to
+estimate. Starting values must match the selected names exactly. Calibrate every other parameter. Supply the observed paths, including
 any lagged responses required by the equation transformations.
 
 ```python

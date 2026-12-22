@@ -31,7 +31,7 @@ from .estimation import (
     _restriction_basis,
 )
 from .evaluation import Value
-from .model import ModelSpec, RegressionSpec
+from .model import ModelSpec, RegressionSpec, _selected_names
 from .numerics import FloatArray, finite_array, frozen_array, identified_lstsq, rank
 from .time import Period, PeriodIndex
 
@@ -522,11 +522,12 @@ def fit_system(
         r.method != "ols" or r.error.order for r in model.regressions
     ):
         raise ModelValidationError("SUR requires OLS declarations without AR errors")
-    names = tuple(dict.fromkeys(p for r in model.regressions for p in r.estimate))
+    groups = {r.equation: r.estimate for r in model.regressions}
+    names = _selected_names(groups)
     parameters = {p.name: p.value for p in model.parameters if p.value is not None}
     if set(names) | set(parameters) != {p.name for p in model.parameters}:
         raise ModelValidationError("calibrate all nonestimated system parameters")
-    check_joint_selection(model, {r.equation: r.estimate for r in model.regressions})
+    check_joint_selection(model, groups)
     _check_fixed_equalities(
         model,
         parameters,
@@ -567,7 +568,7 @@ def fit_system(
     result = fit_linear_system(
         {e: r.response for e, r in records.items()},
         {e: r.design for e, r in records.items()},
-        coefficient_names={r.equation: r.estimate for r in model.regressions},
+        coefficient_names=groups,
         error_covariance=error_covariance,
         restrictions=(rows, targets) if rows else None,
         options=options,

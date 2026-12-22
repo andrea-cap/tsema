@@ -10,7 +10,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from numbers import Real
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypedDict
 
 from numpy.typing import ArrayLike
 
@@ -30,6 +30,22 @@ if TYPE_CHECKING:
     from .nonlinear_estimation import NonlinearOptions
     from .simulation import ErrorState, PreparedProblem, SolveResult
     from .validation import InputCheck
+
+
+class _ParameterOptions(TypedDict, total=False):
+    value: float | None
+    bounds: tuple[float, float]
+
+
+def _parameter(name: str, declaration: float | None | _ParameterOptions) -> Parameter:
+    if not isinstance(declaration, Mapping):
+        return Parameter(name, declaration)
+    if not declaration or set(declaration) - {"value", "bounds"}:
+        raise ModelValidationError(f"parameter {name!r} requires value or bounds")
+    bounds = declaration.get("bounds")
+    if "bounds" in declaration and not isinstance(bounds, (tuple, list)):
+        raise ModelValidationError(f"parameter {name!r} requires a pair of bounds")
+    return Parameter(name, declaration.get("value"), bounds)
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -175,7 +191,7 @@ class Model:
             OLS coefficient selection without AR-error settings: a tuple for one equation,
             or an equation-to-coefficient-tuples mapping. Cannot replace stored
             regression settings or bypass coefficient restrictions. Mutually
-            exclusive with regressions. Default is None.
+            exclusive with regressions. Omit both to use the model defaults.
         regressions : tuple[RegressionSpec, ...] | None, optional
             Regression declarations selecting estimated coefficients, instruments,
             errors and samples. Default is None.
@@ -252,7 +268,7 @@ class Model:
             Coefficient tuples by equation, or a tuple for a single-equation
             model. Shared names are estimated jointly. Cannot replace stored
             regressions; mutually exclusive with regressions. Global equalities
-            remain enforced. Default is None.
+            remain enforced. Omit both arguments to use the model defaults.
         regressions : tuple[RegressionSpec, ...] | None, optional
             Complete call-level replacement of stored declarations. Must be
             OLS without AR errors. Default is None.
@@ -321,8 +337,9 @@ class Model:
             Coefficient tuple for the selected equations, or a mapping from each
             equation to its coefficient tuple.
             A mapping selects equations too and must list each shared estimated
-            name wherever used; mutually exclusive with equations. None uses
-            initial's names. Calibrate other parameters. Default is None.
+            name wherever used. When both estimate and equations are omitted,
+            the model selection applies if present. Otherwise initial supplies
+            the coefficient names. Calibrate other parameters.
         equations : tuple[str, ...] | None, optional
             Endogenous equation names in residual order. None selects all equations
             unless estimate is a mapping. Default is None.
@@ -785,7 +802,8 @@ class Model:
         equations: str,
         *,
         inputs: str | Sequence[str] = (),
-        parameters: Mapping[str, float | None] | None = None,
+        parameters: Mapping[str, float | None | _ParameterOptions] | None = None,
+        estimate: tuple[str, ...] | Mapping[str, tuple[str, ...]] | None = None,
         data: Dataset | None = None,
         name: str = "model",
         limits: ExpressionLimits | None = None,
@@ -800,12 +818,19 @@ class Model:
         inputs : str | Sequence[str], optional
             Exogenous variable names, in declaration order. Defaults to no inputs.
             Equation outputs declare endogenous variables; other names must be
-            listed here or in parameters. Supply one name as "income" or several
+            listed here, in parameters or in estimate. Supply one name as "income" or several
             names as an ordered sequence such as ("income", "spending").
-        parameters : Mapping[str, float | None] | None, optional
-            Named scalar parameters and calibrated values. None declares no
-            parameters; a None value requires an explicit value at solve time
-            or a separate estimation declaration.
+        parameters : mapping, optional
+            Map names to calibrated numbers, None for unvalued coefficients,
+            or mappings with value and/or bounds, e.g. {"b": {"bounds": (0, 1)}}.
+            Linear fits check bounds after estimation. Nonlinear least squares
+            can enforce bounds during optimization. Default is None.
+        estimate : tuple[str, ...] | Mapping[str, tuple[str, ...]] | None, optional
+            Declare coefficients and select them by default when fitting.
+            Use ("a", "b") for one equation or {"y": ("a", "b")} to select
+            equations by output name. Explicit parameter properties are retained.
+            A selected calibrated coefficient is re-estimated without changing
+            the model. None stores no selection.
         data : Dataset | None, optional
             Observed data to store with the model. None creates an empty dataset;
             data can also be supplied to computational methods.
@@ -834,8 +859,8 @@ class Model:
         Uses the existing equation parser and canonical validation. No Python
         code is executed. For branches, variable bounds or observation
         transformations, construct ModelSpec directly or load a TOML model.
-        Select coefficients and regression settings when calling fit; solver
-        settings can be supplied explicitly to solve.
+        Call-level selections override the default for one fit. Supply explicit
+        regressions for instruments, AR errors or equation-specific samples.
 
         Examples
         --------
@@ -846,6 +871,7 @@ class Model:
         >>> round(result.trajectory["out"][0], 6)
         14.0
         """
+        from ._estimation_selection import selection_items
         from .equation_text import parse_equations
 
         inputs = select_names(inputs, label="inputs")
@@ -862,8 +888,11 @@ class Model:
             variables=tuple(Variable(eq.output, "endo") for eq in parsed)
             + tuple(Variable(variable, "exo") for variable in inputs),
             equations=parsed,
+            default_estimate=selection_items(parsed, estimate)
+            if estimate is not None
+            else (),
             parameters=tuple(
-                Parameter(key, value)
+                _parameter(key, value)
                 for key, value in (parameters.items() if parameters is not None else ())
             ),
             name=name,

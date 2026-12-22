@@ -30,8 +30,8 @@ assert abs(result.trajectory["income"][0] - 100.0) < 1e-8
 
 Equation outputs are endogenous variables. Supply one input as `inputs="income"`
 or several as `inputs=("income", "spending")`. List other variables in `inputs`
-and scalar coefficients in `parameters`. TSEMA validates references against
-these declarations. Set a parameter to `None` to leave it unvalued. Select it
+and the coefficients to estimate in `estimate`. Use `parameters` for calibrated
+values or bounds. TSEMA checks each name when you build the model. Set a parameter to `None` to leave it unvalued. Select it
 for estimation or supply a value when solving. You can attach a `Dataset` to
 the model or pass observations for an individual computation. Equation text
 uses the same language as `.eq` files, including `lag()` and `lead()`.

@@ -7,6 +7,7 @@ import pytest
 
 from tsema import (
     Dataset,
+    DomainError,
     ErrorSpec,
     LinearRestriction,
     Model,
@@ -322,3 +323,169 @@ def test_invalid_shock_mappings_fail_with_explicit_diagnostics(shocks):
     problem = model.prepare(start=(2024, 1), end=(2024, 1), freq="Y", data={"x": 1.0})
     with pytest.raises(ModelValidationError):
         run_experiment(problem, shocks=shocks, samples=2, draws=np.zeros((2, 1, 1)))
+
+
+@pytest.mark.parametrize("layout", ["inline", "split"])
+def test_default_estimate_matches_explicit_fit_and_survives_round_trip(
+    tmp_path, layout
+):
+    old = simple_model()
+    index = old.data["x"].index
+    reference = old.fit(index=index, estimate=("a", "b"))
+    model = Model.from_equations(
+        "y = a + b*x", inputs="x", data=old.data, estimate=("a", "b")
+    )
+    path = tmp_path / "model.toml"
+    model.to_file(path, layout=layout)
+    assert "[[parameters]]" not in path.read_text()
+    for current in (model, Model.from_file(path)):
+        assert current.spec.parameters == old.spec.parameters
+        result = current.fit(index=index)
+        assert (
+            result.parameters
+            == reference.parameters
+            == fit(current.spec, current.data, index=index).parameters
+        )
+        np.testing.assert_array_equal(
+            result.equations["y"].covariance, reference.equations["y"].covariance
+        )
+        assert current.forecast(
+            start=(2024, 1), end=(2024, 1), freq="Y", data={"x": 2.0}, fit_result=result
+        ).trajectory["y"][0] == pytest.approx(5.5)
+        assert current.spec.regressions == ()
+
+
+def test_defaults_preserve_calibrations_and_allow_explicit_replacement(tmp_path):
+    data = simple_model().data
+    index = data["x"].index
+    model = Model.from_equations(
+        "y = a + b*x + c",
+        inputs="x",
+        data=data,
+        estimate=("a", "b"),
+        parameters={
+            "c": 0.5,
+            "b": {"bounds": (0, 3)},
+            "a": {"value": 0.0, "bounds": (-2, 2)},
+        },
+    )
+    path = tmp_path / "model.toml"
+    model.to_file(path)
+    restored = Model.from_file(path)
+    assert restored.spec.parameters == model.spec.parameters
+    for current in (model, restored):
+        assert current.fit(index=index).parameters == pytest.approx(
+            {"a": 1, "b": 2, "c": 0.5}
+        )
+        for kwargs in (
+            {"estimate": ("b",)},
+            {"regressions": (RegressionSpec("y", ("b",)),)},
+        ):
+            assert current.fit(index=index, **kwargs).parameters == pytest.approx(
+                {"a": 0, "b": 2, "c": 0.5}
+            )
+        assert current.spec.default_estimate == (("y", ("a", "b")),)
+    limited = Model.from_equations(
+        "y=a+b*x",
+        inputs="x",
+        estimate=("a", "b"),
+        parameters={"b": {"bounds": (0, 1)}},
+        data=data,
+    )
+    with pytest.raises(DomainError, match="unconstrained coefficient estimate"):
+        limited.fit(index=index)
+
+
+def test_system_defaults_share_a_coefficient_and_skip_identity():
+    data = system_model(shared=True).data
+    groups = {"y": ("a", "b"), "z": ("c", "b")}
+    model = Model.from_equations(
+        "y=a+b*x\nz=c+b*x\ntotal=y+z", inputs="x", estimate=groups, data=data
+    )
+    groups.clear()
+    assert [p.name for p in model.spec.parameters] == ["a", "b", "c"]
+    options = dict(index=data["x"].index, error_covariance=[[2, 0.5], [0.5, 1]])
+    result = model.fit_system(**options)
+    np.testing.assert_allclose(result.coefficients, [1, 2, 3], atol=1e-12)
+    np.testing.assert_array_equal(
+        result.coefficients, fit_system(model.spec, data, **options).coefficients
+    )
+    with pytest.raises(ModelValidationError, match="cannot silently share"):
+        model.fit(index=data["x"].index)
+
+
+def test_nonlinear_defaults_keep_bounds_and_skip_identity(tmp_path):
+    data = nonlinear_model().data
+    options = dict(index=data["x"].index, initial={"a": 1, "b": 0.2})
+    model = Model.from_equations(
+        "y=a+exp(b*x)\nz=2*a+exp(b*x)\ntotal=y+z",
+        inputs="x",
+        estimate={"y": ("a", "b"), "z": ("a", "b")},
+        parameters={"b": {"bounds": (0, 1)}},
+        data=data,
+    )
+    path = tmp_path / "nls.toml"
+    model.to_file(path)
+    for current in (model, Model.from_file(path)):
+        result = current.fit_nonlinear(**options)
+        np.testing.assert_allclose(result.coefficients, [1.5, 0.7], atol=1e-7)
+        with pytest.raises(ModelValidationError, match="initial"):
+            current.fit_nonlinear(index=options["index"], initial={"a": 1, "b": 2})
+        with pytest.raises(ModelValidationError, match="affine"):
+            current.fit(index=options["index"])
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"estimate": ("a", "typo")},
+        {"estimate": ("a", "a")},
+        {"estimate": ("a", "x")},
+        {"estimate": {"unknown": ("a",)}},
+        {"estimate": ()},
+        {"estimate": []},
+        {"estimate": "a"},
+        {"parameters": {"a": {"typo": 1}}},
+        {"parameters": {"a": {"bounds": 1}}},
+        {"parameters": {"a": {"bounds": (1, 0)}}},
+        {"parameters": {"a": {"value": 3, "bounds": (0, 1)}}},
+    ],
+)
+def test_bad_constructor_selections_and_properties(kwargs):
+    with pytest.raises(ModelValidationError):
+        Model.from_equations("y=a+x", inputs="x", **kwargs)
+
+
+def test_toml_regression_declares_coefficients_before_restrictions(tmp_path):
+    path = tmp_path / "restricted.toml"
+    text = """name = "restricted"
+equations = ["y = a + b*x"]
+[[variables]]
+name = "x"
+role = "exo"
+[[restrictions]]
+name = "anchor"
+expression = "a"
+equals = 1
+[[regressions]]
+equation = "y"
+estimate = ["a","b"]
+method = "ols"
+restrictions = ["anchor"]
+"""
+    path.write_text(text)
+    model = Model.from_file(path)
+    data = simple_model().data
+    assert model.fit(data=data, index=data["x"].index).parameters == pytest.approx(
+        {"a": 1, "b": 2}
+    )
+    with pytest.raises(ModelValidationError, match="stored regression settings"):
+        model.fit(data=data, index=data["x"].index, estimate=("a", "b"))
+    for invalid in [
+        text.replace('"a","b"', '"a","typo"'),
+        text.replace('"a","b"', '"a","x"'),
+        text + '\n[estimate]\ny=["a","b"]',
+    ]:
+        path.write_text(invalid)
+        with pytest.raises(ModelValidationError):
+            Model.from_file(path)

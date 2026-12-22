@@ -678,3 +678,67 @@ def test_period_only_csv_cannot_silently_discard_observations(tmp_path, columns)
     path.write_text("year,Q\n2020,1\n")
     with pytest.raises(ModelValidationError, match="triplets"):
         read_csv(path, columns=columns)
+
+
+@pytest.mark.parametrize("names", [("b", "a"), ("a", "b", "unused")])
+def test_explicit_parameter_order_and_unused_regression_names_survive(tmp_path, names):
+    # Explicit declarations can predate the shorthand and have a different order.
+    spec = ModelSpec(
+        (Variable("y", "endo"), Variable("x", "exo")),
+        (Equation("y", parse_expression("a + b*x")),),
+        parameters=tuple(Parameter(n) for n in names),
+        regressions=(RegressionSpec("y", tuple(sorted(names))),),
+    )
+    path = tmp_path / "explicit.toml"
+    Model(spec).to_file(path)
+    restored = Model.from_file(path).spec
+    assert restored.parameters == spec.parameters
+    assert restored.regressions == spec.regressions
+
+
+@pytest.mark.parametrize("layout", ["inline", "split"])
+@pytest.mark.parametrize("use_regressions", [False, True])
+def test_shared_parameters_compact_only_reconstructible_suffix(
+    tmp_path, layout, use_regressions
+):
+    groups = {"y": ("a", "b"), "z": ("c", "b")}
+    model = Model.from_equations(
+        "y = a + b*x\nz = c + b*x",
+        inputs="x",
+        parameters={"c": None, "a": {"value": 1.0, "bounds": (0, 2)}},
+        estimate=groups,
+    )
+    if use_regressions:
+        model = Model(
+            replace(
+                model.spec,
+                default_estimate=(),
+                regressions=tuple(RegressionSpec(k, v) for k, v in groups.items()),
+            )
+        )
+    path = tmp_path / "shared.toml"
+    model.to_file(path, layout=layout)
+    assert tomllib.loads(path.read_text())["parameters"] == [
+        {"name": "c"},
+        {"name": "a", "value": 1.0, "bounds": [0.0, 2.0]},
+    ]
+    restored = Model.from_file(path)
+    assert restored.spec.parameters == model.spec.parameters
+    assert restored.spec.default_estimate == model.spec.default_estimate
+    assert restored.spec.regressions == model.spec.regressions
+
+
+def test_unused_shared_name_must_remain_explicit_in_every_regression(tmp_path):
+    spec = ModelSpec(
+        (Variable("y", "endo"), Variable("z", "endo")),
+        parse_equations("y = a + b\nz = c"),
+        parameters=(Parameter("a"), Parameter("b"), Parameter("c")),
+        regressions=(RegressionSpec("y", ("a", "b")), RegressionSpec("z", ("b", "c"))),
+    )
+    path = tmp_path / "explicit.toml"
+    Model(spec).to_file(path)
+    assert tomllib.loads(path.read_text())["parameters"] == [
+        {"name": "a"},
+        {"name": "b"},
+    ]
+    assert Model.from_file(path).spec.parameters == spec.parameters

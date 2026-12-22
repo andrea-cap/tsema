@@ -31,16 +31,9 @@ unit = "billion constant-price currency units per quarter"
 name = "income"
 unit = "billion constant-price currency units per quarter"
 
-[[parameters]]
-name = "c0"
-[[parameters]]
-name = "persistence"
-[[parameters]]
-name = "propensity"
-[[parameters]]
-name = "i0"
-[[parameters]]
-name = "accelerator"
+[estimate]
+consumption = ["c0", "persistence", "propensity"]
+investment = ["i0", "accelerator"]
 ```
 
 **`economy.eq`**:
@@ -80,8 +73,6 @@ history = Dataset({name: Series(values, start=(2000, 1), freq="Q") for name, val
 model = Model.from_file("model.toml")
 fitted = model.fit(
     start=(2000, 3), end=(2019, 4), data=history,
-    estimate={"consumption": ("c0", "persistence", "propensity"),
-              "investment": ("i0", "accelerator")},
 )
 assert set(fitted.equations) == {"consumption", "investment"}
 print(fitted.summary())

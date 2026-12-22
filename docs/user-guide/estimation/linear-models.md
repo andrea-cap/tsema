@@ -84,12 +84,6 @@ role = "exo"
 name = "z"
 role = "exo"
 
-[[parameters]]
-name = "a"
-
-[[parameters]]
-name = "b"
-
 [[regressions]]
 equation = "out"
 estimate = ["a", "b"]
@@ -178,12 +172,6 @@ equation_files = ["regression.eq"]
 [[variables]]
 name = "in"
 role = "exo"
-
-[[parameters]]
-name = "a"
-
-[[parameters]]
-name = "b"
 
 [[restrictions]]
 name = "known_intercept"
@@ -325,22 +313,33 @@ criteria are descriptive pseudo-criteria, not a joint structural likelihood.
 
 ## Select coefficients without a regression declaration
 
-For OLS without AR-error settings, a single-equation model accepts
-`model.fit(estimate=("a", "b"), start=..., end=...)`.
-For a larger model, name each equation explicitly:
+Declare coefficients once when building the model. Here `c` is calibrated,
+while `fit()` estimates `a` and `b`. The bound applies to `b`.
 
 ```python
-# estimated = model.fit(
-#     estimate={"consumption": ("a", "b")},
-#     start=(2000, 1), end=(2020, 4),
-# )
+from tsema import Model
+
+response = Model.from_equations(
+    "y = a + b*x + c*z", inputs=("x", "z"),
+    estimate=("a", "b"),
+    parameters={"c": 0.8, "b": {"bounds": (0, 1)}},
+)
 ```
 
-Tuples must be nonempty and contain distinct declared parameter names. A tuple
-alone requires a single-equation model; a mapping can select a subset of equations
-and preserves their order. Coefficients with calibrated values may be selected
-too. Unspecified parameters are not automatically estimated. Missing values do
-not establish estimation intent.
+Linear estimators check bounds **after** fitting and raise `DomainError` if an
+estimate lies outside the interval. They do not minimize the objective subject
+to box constraints. For nonlinear least squares, `trf` and `dogbox` enforce
+bounds during optimization. Supply initial values within the bounds.
+
+For multiple equations use a mapping such as
+`estimate={"consumption": ("a", "b"), "investment": ("c", "d")}`.
+Omit identities. Each tuple must contain distinct names used by its equation.
+
+You can still declare unvalued coefficients with `parameters={"a": None, "b": None}`
+and select them later with `model.fit(estimate=("a", "b"), start=..., end=...)`.
+A selection at fit time uses already declared names and overrides the model's
+default for that call. Selecting a calibrated coefficient re-estimates it.
+The original calibration remains available on the unchanged model.
 
 Use `regressions=(RegressionSpec(...), ...)` for IV, AR errors, restrictions and
 equation-specific samples. `estimate` and `regressions` cannot be combined.

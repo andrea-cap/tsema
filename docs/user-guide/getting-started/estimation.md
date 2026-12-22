@@ -19,17 +19,17 @@ data = Dataset({
 })
 model = Model.from_equations(
     "activity = a + b * driver", inputs=("driver",),
-    parameters={"a": None, "b": None}, data=data,
+    estimate=("a", "b"), data=data,
 )
 estimated = model.fit(
-    start=(2021, 1), end=(2022, 2), estimate=("a", "b"),
+    start=(2021, 1), end=(2022, 2),
 )
 assert abs(estimated.parameters["a"] - 1) < 1e-12
 assert abs(estimated.parameters["b"] - 2) < 1e-12
 ```
 
-The `parameters` mapping declares each coefficient. `estimate` says which coefficients
-to estimate in the activity equation. The default method is ordinary least
+The tuple `estimate=("a", "b")` declares both coefficients and tells `fit()`
+to estimate them. Use `parameters` for known values or bounds. The default method is ordinary least
 squares (OLS). The intercept is included because `a` appears explicitly in the equation.
 
 The start and end labels select the estimation sample, including both endpoints.

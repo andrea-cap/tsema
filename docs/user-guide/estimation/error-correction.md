@@ -21,10 +21,8 @@ role = "exo"
 [[parameters]]
 name = "long_run"
 value = 1.5
-[[parameters]]
-name = "adjustment"
-[[parameters]]
-name = "short_run"
+[estimate]
+y = ["adjustment", "short_run"]
 ```
 
 **`model.eq`**:
@@ -59,7 +57,6 @@ data = Dataset({"x": Series(x, start=(1960, 1), freq="Q"),
 model = Model.from_file("model.toml")
 fitted = model.fit(
     start=(1960, 2), end=(2019, 4), data=data,
-    estimate=("adjustment", "short_run"),
 )
 assert abs(fitted.parameters["adjustment"] + 0.25) < 0.05
 assert abs(fitted.parameters["short_run"] - 0.4) < 0.05

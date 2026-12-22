@@ -13,14 +13,14 @@ from tsema import Dataset, Model, Series
 
 model = Model.from_equations(
     "y = a + b*x", inputs=("x",),
-    parameters={"a": None, "b": None},
+    estimate=("a", "b"),
     data=Dataset({
         "x": Series([-3, -1, 1, 3], start=(2010, 1), freq="Y"),
         "y": Series([-4, -1, 3, 8], start=(2010, 1), freq="Y"),
     }),
 )
 estimated = model.fit(
-    start=(2010, 1), end=(2013, 1), estimate=("a", "b"),
+    start=(2010, 1), end=(2013, 1),
 )
 summary = estimated.summary(centered=True)
 print(summary)

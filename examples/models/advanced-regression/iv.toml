@@ -9,12 +9,6 @@ role = "exo"
 name = "z"
 role = "exo"
 
-[[parameters]]
-name = "a"
-
-[[parameters]]
-name = "b"
-
 [[regressions]]
 equation = "out"
 estimate = ["a", "b"]

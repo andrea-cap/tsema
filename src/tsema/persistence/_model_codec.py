@@ -8,12 +8,19 @@ from __future__ import annotations
 import json
 import math
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import fields
 from typing import Any
 
 from ..equation_text import format_expression
-from ..model import ModelSpec
+from ..expressions import ExpressionLimits
+from ..model import (
+    Equation,
+    ModelSpec,
+    RegressionSpec,
+    _coefficient_references,
+    _selected_names,
+)
 from ..series import Scalar
 
 
@@ -48,6 +55,46 @@ def dataclass_record(item: Any) -> dict[str, Any]:
     }
 
 
+def regression_parameter_names(
+    equations: Sequence[Equation],
+    regressions: Sequence[RegressionSpec],
+    limits: ExpressionLimits,
+) -> tuple[str, ...]:
+    """Only infer a name if every regression selecting it actually uses it."""
+    if not regressions:
+        return ()
+    by_output = {eq.output: eq for eq in equations}
+    groups = {r.equation: r.estimate for r in regressions}
+    explicit = set()
+    for output, names in groups.items():
+        if output not in by_output:
+            raise ValueError(f"unknown estimation equation: {output!r}")
+        explicit.update(set(names) - _coefficient_references(by_output[output], limits))
+    return tuple(n for n in _selected_names(groups) if n not in explicit)
+
+
+def _parameter_records(spec: ModelSpec) -> list[dict[str, Any]]:
+    """Only omit a suffix whose first-use order matches the parameter order."""
+    names = (
+        _selected_names(dict(spec.default_estimate))
+        if spec.default_estimate
+        else regression_parameter_names(spec.equations, spec.regressions, spec.limits)
+    )
+    order = {name: i for i, name in enumerate(names)}
+    keep = len(spec.parameters)
+    previous = len(names)
+    for p in reversed(spec.parameters):
+        if (
+            p.value is not None
+            or p.bounds is not None
+            or order.get(p.name, previous) >= previous
+        ):
+            break
+        previous = order[p.name]
+        keep -= 1
+    return [dataclass_record(p) for p in spec.parameters[:keep]]
+
+
 def spec_record(spec: ModelSpec) -> dict[str, Any]:
     """Encode every existing model family without maintaining a parallel AST."""
 
@@ -73,7 +120,8 @@ def spec_record(spec: ModelSpec) -> dict[str, Any]:
         "name": spec.name,
         "limits": dataclass_record(spec.limits),
         "variables": [dataclass_record(v) for v in spec.variables],
-        "parameters": [dataclass_record(p) for p in spec.parameters],
+        "parameters": _parameter_records(spec),
+        **({"estimate": dict(spec.default_estimate)} if spec.default_estimate else {}),
         "equations": equations,
         "restrictions": [
             {"name": r.name, "coefficients": dict(r.coefficients), "equals": r.equals}

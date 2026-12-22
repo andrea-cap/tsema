@@ -20,11 +20,8 @@ equation_files = ["pdl.eq"]
 name = "in"
 role = "exo"
 
-[[parameters]]
-name = "b0"
-
-[[parameters]]
-name = "b1"
+[estimate]
+out = ["b0", "b1"]
 ```
 
 **`pdl.eq`**:
@@ -53,7 +50,7 @@ observations = Dataset({
 })
 model = Model.from_file("pdl.toml")
 fitted = model.fit(
-    data=observations, index=observations["out"].index, estimate=("b0", "b1"),
+    data=observations, index=observations["out"].index,
 )
 np.testing.assert_allclose(
     [fitted.parameters["b0"], fitted.parameters["b1"]], [1.0, -0.5], atol=1e-12,

@@ -37,7 +37,7 @@ case-sensitive identifiers across variables and parameters; builtin names are re
 
 - Root: required `name` and at least one equation, supplied through `equations[]`
   or `equation_files[]`. Optional `variables[]`, `parameters[]`, `restrictions[]`,
-  `regressions[]`, `path_constraints[]`, `equation_order[]`, `metadata`,
+  `estimate`, `regressions[]`, `path_constraints[]`, `equation_order[]`, `metadata`,
   `metadata_nulls`, `solver`, `limits` and `data`. There are no executable import directives.
 - Variable: `name`, `role` (`endo`/`exo` for endogenous/exogenous), optional
   `unit`, positive `scale` and a finite two-element `domain` interval (inclusive bounds). Equation outputs
@@ -49,6 +49,15 @@ case-sensitive identifiers across variables and parameters; builtin names are re
   Explicit variable order is preserved; omitted outputs are appended in equation
   order. Saving retains complete declarations, including defaults and order.
 - Parameter: `name`, optional finite `value`, optional two-element finite `bounds`.
+  A coefficient listed in a regression or in `[estimate]` needs a separate
+  declaration only to specify properties. Explicit parameters retain their order.
+  Missing declarations are appended once in order of first selection, before
+  checking restrictions. Saving omits redundant declarations when the same
+  order can be recovered.
+- `[estimate]` maps equation outputs to nonempty arrays of distinct coefficient
+  names. Each must occur in the corresponding equation. This default applies
+  to linear, system and nonlinear fitting. It cannot coexist with
+  `[[regressions]]`. A call-level selection takes precedence for that fit.
 - Equation: `output`, `transform` (point-map name, default `identity`, or a
   table with `kind` and optional `periods`; see the observation transforms in the API reference), either
   `expression` or `branches[]`. A branch has `when` (boolean expression) and

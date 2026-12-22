@@ -41,6 +41,7 @@ _CORE = {
     "equations",
     "restrictions",
     "regressions",
+    "estimate",
     "path_constraints",
 }
 _CSV_OPTIONS = {
@@ -256,7 +257,7 @@ def load_model(
     -----
     Equation and CSV references resolve relative to the TOML directory under
     the caller's path and byte limits. Equations declare endogenous outputs;
-    inputs and parameters remain explicit. Missing observations create an
+    inputs require declarations. Estimated coefficients can be declared by estimate. Missing observations create an
     empty dataset and omitted solver settings use SolverOptions defaults.
     Parameters without values may be estimated or supplied when computing.
     Loading never fits or solves the model.

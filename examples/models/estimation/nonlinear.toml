@@ -5,6 +5,9 @@ equation_files = ["nonlinear.eq"]
 name = "x"
 role = "exo"
 
+[estimate]
+y = ["p"]
+
 [[parameters]]
 name = "p"
 bounds = [-2.0, 2.0]

@@ -5,8 +5,5 @@ equation_files = ["pdl.eq"]
 name = "in"
 role = "exo"
 
-[[parameters]]
-name = "b0"
-
-[[parameters]]
-name = "b1"
+[estimate]
+out = ["b0", "b1"]

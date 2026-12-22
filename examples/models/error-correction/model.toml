@@ -6,7 +6,5 @@ role = "exo"
 [[parameters]]
 name = "long_run"
 value = 1.5
-[[parameters]]
-name = "adjustment"
-[[parameters]]
-name = "short_run"
+[estimate]
+y = ["adjustment", "short_run"]

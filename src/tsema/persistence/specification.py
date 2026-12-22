@@ -54,7 +54,8 @@ def parse_model_spec(
     -----
     Only declarative domain objects are returned. This function does not bind
     data, estimate parameters or simulate the model. Equation outputs declare
-    endogenous variables; input variables and parameters remain explicit.
+    endogenous variables. Declare inputs explicitly. Coefficients listed in
+    estimate need separate declarations only for calibrated values or bounds.
     The same format is accepted by Model.from_file. Optional data and solver
     declarations are validated but are not returned; external observational
     files are not opened. Referenced equation files are necessary to build the

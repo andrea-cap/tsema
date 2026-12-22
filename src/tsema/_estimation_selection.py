@@ -4,53 +4,48 @@ from collections.abc import Mapping
 from dataclasses import replace
 
 from .errors import ModelValidationError
-from .expressions import temporal_references, validate_name
-from .model import ModelSpec, RegressionSpec
+from .model import (
+    Equation,
+    ModelSpec,
+    RegressionSpec,
+    _coefficient_references,
+    _selection_groups,
+)
 
 
-def parameter_names(value: tuple[str, ...], *, label: str) -> tuple[str, ...]:
-    """Require an ordered nonempty tuple without interpreting strings as sequences."""
-    if (
-        not isinstance(value, tuple)
-        or not value
-        or any(not isinstance(n, str) for n in value)
-    ):
-        raise ModelValidationError(
-            f"{label} must be a nonempty tuple of parameter names"
-        )
-    if len(set(value)) != len(value):
-        raise ModelValidationError(f"{label} contains duplicate parameter names")
-    for name in value:
-        validate_name(name)
-    return value
-
-
-def equation_parameters(
-    model: ModelSpec,
+def selection_items(
+    equations: tuple[Equation, ...],
     estimate: tuple[str, ...] | Mapping[str, tuple[str, ...]],
-) -> dict[str, tuple[str, ...]]:
+) -> tuple[tuple[str, tuple[str, ...]], ...]:
     """Resolve tuple shorthand only for a single equation; maps select equations explicitly."""
     if isinstance(estimate, tuple):
-        if len(model.equations) != 1:
+        if len(equations) != 1:
             raise ModelValidationError(
                 "estimate requires an equation-to-parameters mapping for a multi-equation model"
             )
-        estimate = {model.equations[0].output: estimate}
+        estimate = {equations[0].output: estimate}
     if not isinstance(estimate, Mapping) or not estimate:
         raise ModelValidationError(
             "estimate must be a nonempty tuple or equation-to-parameters mapping"
         )
+    return tuple(estimate.items())
+
+
+def equation_parameters(
+    model: ModelSpec,
+    estimate: tuple[str, ...] | Mapping[str, tuple[str, ...]] | None,
+) -> dict[str, tuple[str, ...]]:
+    if estimate is None:
+        return dict(model.default_estimate)
+    result = _selection_groups(
+        model.equations, selection_items(model.equations, estimate)
+    )
     declared = {p.name for p in model.parameters}
-    result = {}
-    for output, names in estimate.items():
-        if not isinstance(output, str) or output not in model.endogenous:
-            raise ModelValidationError(f"unknown estimation equation: {output!r}")
-        names = parameter_names(names, label=f"estimate[{output!r}]")
+    for output, names in result.items():
         if set(names) - declared:
             raise ModelValidationError(
                 f"estimate[{output!r}] contains undeclared parameters"
             )
-        result[output] = names
     return result
 
 
@@ -59,14 +54,10 @@ def check_joint_selection(
 ) -> None:
     """Keep shared coefficients explicit in every selected equation that references them."""
     selected = {name for names in groups.values() for name in names}
+    equations = {eq.output: eq for eq in model.equations}
     for output, names in groups.items():
-        equation = model.equation(output)
-        expressions = (
-            (equation.expression,)
-            if equation.expression is not None
-            else tuple(branch.expression for branch in equation.branches)
-        )
-        referenced = set().union(*(set(temporal_references(e)) for e in expressions))
+        equation = equations[output]
+        referenced = _coefficient_references(equation, model.limits)
         if (referenced & selected) - set(names):
             raise ModelValidationError(
                 "each selected equation must list every estimated parameter it uses"
@@ -81,7 +72,7 @@ def fit_model(
     joint: bool = False,
 ) -> ModelSpec:
     """Apply one explicit selection route, preserving stored settings unless overridden."""
-    if estimate is not None:
+    if estimate is not None or (regressions is None and model.default_estimate):
         if regressions is not None:
             raise ModelValidationError(
                 "estimate and regressions are mutually exclusive"
@@ -99,5 +90,7 @@ def fit_model(
             RegressionSpec(output, names) for output, names in groups.items()
         )
     return (
-        model if regressions is None else replace(model, regressions=tuple(regressions))
+        model
+        if regressions is None
+        else replace(model, regressions=tuple(regressions), default_estimate=())
     )

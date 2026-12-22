@@ -34,9 +34,12 @@ from ..model import (
     PathConstraint,
     RegressionSpec,
     Variable,
+    _complete_parameters,
+    _selected_names,
 )
 from ..transforms import ObservationTransform
 from ._documents import require_array, require_table
+from ._model_codec import regression_parameter_names
 
 
 def _affine(expression: Expression) -> tuple[float, dict[str, float]]:
@@ -106,6 +109,7 @@ def model_spec_from_mapping(
                 "parameters",
                 "restrictions",
                 "regressions",
+                "estimate",
                 "path_constraints",
             },
         )
@@ -196,35 +200,6 @@ def model_spec_from_mapping(
             if eq.output not in declared:
                 variables.append(Variable(eq.output, "endo"))
                 declared.add(eq.output)
-        restrictions = []
-        symbols = {p.name: "real" for p in parameters}
-        for i, item in enumerate(require_array(doc.get("restrictions", []))):
-            item = require_table(
-                item, {"name", "equals"}, {"expression", "coefficients"}
-            )
-            if ("expression" in item) == ("coefficients" in item):
-                raise ModelValidationError(
-                    "restriction requires expression or coefficients"
-                )
-            if "coefficients" in item:
-                if not isinstance(item["coefficients"], dict):
-                    raise ModelValidationError(
-                        "restriction coefficients must be a table"
-                    )
-                restrictions.append(
-                    LinearRestriction(
-                        item["name"], item["coefficients"], item["equals"]
-                    )
-                )
-                continue
-            expr = expression(item["expression"], f"restrictions[{i}].expression")
-            if validate_expression(expr, symbols, limits=limits) != "real":  # type: ignore[arg-type]
-                raise ModelValidationError("restriction must be real-valued")
-            constant, row = _affine(expr)
-            target = item["equals"]
-            if type(target) not in (int, float):
-                raise ModelValidationError("restriction target must be real")
-            restrictions.append(LinearRestriction(item["name"], row, target - constant))
         regressions = []
         for i, item in enumerate(require_array(doc.get("regressions", []))):
             item = require_table(
@@ -284,6 +259,46 @@ def model_spec_from_mapping(
                     else None,
                 )
             )
+        defaults: dict[str, tuple[str, ...]] = {}
+        if "estimate" in doc:
+            table = doc["estimate"]
+            if not isinstance(table, dict) or not table:
+                raise ModelValidationError(
+                    "estimate requires a nonempty equation table"
+                )
+            defaults = {k: tuple(require_array(v)) for k, v in table.items()}
+        inferred = regression_parameter_names(equations, regressions, limits)
+        completed = _complete_parameters(tuple(parameters), inferred)
+        restrictions = []
+        symbols = {p.name: "real" for p in completed}
+        symbols.update(dict.fromkeys(_selected_names(defaults), "real"))
+        for i, item in enumerate(require_array(doc.get("restrictions", []))):
+            item = require_table(
+                item, {"name", "equals"}, {"expression", "coefficients"}
+            )
+            if ("expression" in item) == ("coefficients" in item):
+                raise ModelValidationError(
+                    "restriction requires expression or coefficients"
+                )
+            if "coefficients" in item:
+                if not isinstance(item["coefficients"], dict):
+                    raise ModelValidationError(
+                        "restriction coefficients must be a table"
+                    )
+                restrictions.append(
+                    LinearRestriction(
+                        item["name"], item["coefficients"], item["equals"]
+                    )
+                )
+                continue
+            expr = expression(item["expression"], f"restrictions[{i}].expression")
+            if validate_expression(expr, symbols, limits=limits) != "real":  # type: ignore[arg-type]
+                raise ModelValidationError("restriction must be real-valued")
+            constant, row = _affine(expr)
+            target = item["equals"]
+            if type(target) not in (int, float):
+                raise ModelValidationError("restriction target must be real")
+            restrictions.append(LinearRestriction(item["name"], row, target - constant))
         constraints = []
         for i, item in enumerate(require_array(doc.get("path_constraints", []))):
             item = require_table(
@@ -304,12 +319,13 @@ def model_spec_from_mapping(
         return ModelSpec(
             tuple(variables),
             tuple(equations),
-            tuple(parameters),
+            completed,
             tuple(restrictions),
             tuple(regressions),
             tuple(constraints),
             doc["name"],
             limits,
+            default_estimate=tuple(defaults.items()),
         )
     except (ResourceLimitError, ModelSyntaxError):
         raise

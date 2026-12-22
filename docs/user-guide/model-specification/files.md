@@ -71,7 +71,7 @@ out = (
 Each assignment declares one endogenous output: do not repeat it in
 `[[variables]]` unless it needs custom properties. The same rule applies to
 inline and structured TOML equations. Inputs still need an explicit
-`role = "exo"`; parameters need `[[parameters]]` declarations.
+`role = "exo"`; each coefficient must appear in `estimate` or `[[parameters]]`.
 Unknown names in expressions are rejected, including names present only in data.
 
 For example, optionally declare an output's units and bounds without repeating
@@ -169,6 +169,26 @@ policies, tolerances, sparse ordering and memory budget. Stored settings are
 used by `Model.solve` and `Model.forecast`. When calling `solve(problem)`
 directly, pass `solver=model.solver` to use those stored settings.
 
+For a model with `y = a + b*x`, use the following table to select coefficients
+without fixing an estimator. Call `model.fit(...)` for OLS or select a suitable
+system or nonlinear estimator. The parameter table adds bounds to `b`.
+
+```toml
+[estimate]
+y = ["a", "b"]
+
+[[parameters]]
+name = "b"
+bounds = [0.0, 1.0]
+```
+
+TSEMA 1.0.x requires explicit `[[parameters]]` entries for every coefficient.
+To share a model with those releases, omit the `[estimate]` table and select
+coefficients when fitting, or provide full `[[regressions]]` declarations
+alongside the parameters. Check saved files before sharing them because
+`to_file()` can omit redundant parameter entries.
+
+For instruments or AR errors, use `[[regressions]]` instead of `[estimate]`.
 Regression declarations accept either `error_order` or an `error` table, never
 both. For example, an IV-AR fragment with instruments in levels is:
 
@@ -186,7 +206,8 @@ atol = 1e-10
 rtol = 1e-8
 ```
 
-Declare the variables and parameters and supply the observations before fitting.
+The regression declares `a` and `b`. Declare the inputs and supply observations
+before fitting.
 The instrument `"1"` adds a constant column explicitly. The default policy
 `"filtered"` filters the instruments along with the response and regressors.
 `"levels"` uses the instruments in levels and requires IV with positive AR order.

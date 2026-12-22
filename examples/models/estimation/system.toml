@@ -9,11 +9,6 @@ role = "exo"
 name = "w"
 role = "exo"
 
-[[parameters]]
-name = "a"
-
-[[parameters]]
-name = "b"
-
-[[parameters]]
-name = "c"
+[estimate]
+y = ["a", "b"]
+z = ["c", "b"]

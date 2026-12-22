@@ -5,12 +5,6 @@ equation_files = ["regression.eq"]
 name = "in"
 role = "exo"
 
-[[parameters]]
-name = "a"
-
-[[parameters]]
-name = "b"
-
 [[restrictions]]
 name = "known_intercept"
 coefficients = { a = 1.0 }

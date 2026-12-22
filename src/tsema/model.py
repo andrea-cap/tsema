@@ -14,17 +14,18 @@ from types import MappingProxyType
 
 import numpy as np
 
+from ._name_selection import select_names
 from .errors import ModelValidationError, ResourceLimitError
 from .expressions import (
     Expression,
     ExpressionLimits,
     Kind,
     PolynomialLag,
+    Reference,
     inspect_expression,
     is_affine,
     postorder,
     temporal_references,
-    validate_expression,
     validate_name,
 )
 from .time import integer
@@ -214,9 +215,17 @@ class Equation:
         tuple[Expression, ...]
             Every expression and branch condition requiring structural validation.
         """
+        return tuple(expr for expr, _ in self._typed_expressions())
+
+    def _typed_expressions(self) -> tuple[tuple[Expression, Kind], ...]:
+        """Associate each branch condition and response with its required type."""
         if self.expression is not None:
-            return (self.expression,)
-        return tuple(x for b in self.branches for x in (b.when, b.expression))
+            return ((self.expression, "real"),)
+        return tuple(
+            pair
+            for b in self.branches
+            for pair in ((b.when, "bool"), (b.expression, "real"))
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -400,11 +409,8 @@ class RegressionSpec:
         validate_name(self.equation)
         for field in ("estimate", "instruments", "restrictions"):
             object.__setattr__(self, field, tuple(getattr(self, field)))
-        if not self.estimate or len(set(self.estimate)) != len(self.estimate):
-            raise ModelValidationError(
-                "estimated parameter names must be nonempty and unique"
-            )
-        for name in (*self.estimate, *self.restrictions):
+        _parameter_names(self.estimate, label="estimate")
+        for name in self.restrictions:
             validate_name(name)
         if self.method not in {"ols", "iv"} or (
             self.method == "iv" and not self.instruments
@@ -512,6 +518,58 @@ class RestrictionSystem:
         return len(self.rows) - self.rank
 
 
+def _coefficient_references(equation: Equation, limits: ExpressionLimits) -> set[str]:
+    """Collect RHS names without expanding temporal windows or branch conditions."""
+    referenced: set[str] = set()
+    for expression, kind in equation._typed_expressions():
+        if kind != "real":
+            continue
+        for node in postorder(expression, limits):
+            if isinstance(node, Reference):
+                referenced.add(node.name)
+            elif isinstance(node, PolynomialLag):
+                referenced.update(node.basis.coefficients)
+    return referenced
+
+
+def _parameter_names(value: tuple[str, ...], *, label: str) -> tuple[str, ...]:
+    if not isinstance(value, tuple):
+        raise ModelValidationError(
+            f"{label} must be a nonempty tuple of parameter names"
+        )
+    names = select_names(value, label=label, allow_empty=False)
+    for name in names:
+        validate_name(name)
+    return names
+
+
+def _selection_groups(
+    equations: tuple[Equation, ...], items: tuple[tuple[str, tuple[str, ...]], ...]
+) -> dict[str, tuple[str, ...]]:
+    outputs = {eq.output for eq in equations}
+    result = {}
+    for output, names in items:
+        if not isinstance(output, str) or output not in outputs:
+            raise ModelValidationError(f"unknown estimation equation: {output!r}")
+        if output in result:
+            raise ModelValidationError("duplicate estimation equation")
+        result[output] = _parameter_names(names, label=f"estimate[{output!r}]")
+    return result
+
+
+def _selected_names(groups: Mapping[str, tuple[str, ...]]) -> tuple[str, ...]:
+    """Collect shared coefficients once, in first-selection order."""
+    return tuple(dict.fromkeys(n for names in groups.values() for n in names))
+
+
+def _complete_parameters(
+    parameters: tuple[Parameter, ...], names: tuple[str, ...]
+) -> tuple[Parameter, ...]:
+    """Append missing declarations without changing explicit order or properties."""
+    declared = {p.name for p in parameters}
+    return parameters + tuple(Parameter(n) for n in names if n not in declared)
+
+
 @dataclass(frozen=True, slots=True)
 class ModelSpec:
     """Validated immutable model registry, independent of data and frontends.
@@ -540,6 +598,10 @@ class ModelSpec:
     limits : ExpressionLimits, optional
         Finite parsing and expression-expansion budgets. Default is
         ExpressionLimits().
+    default_estimate : tuple, optional
+        Ordered pairs of equation name and coefficient tuple. These declare
+        missing parameters and select equations and coefficients for fitting.
+        Mutually exclusive with regressions. Default is empty.
 
     """
 
@@ -551,6 +613,7 @@ class ModelSpec:
     path_constraints: tuple[PathConstraint, ...] = ()
     name: str = "model"
     limits: ExpressionLimits = ExpressionLimits()
+    default_estimate: tuple[tuple[str, tuple[str, ...]], ...] = ()
 
     def __post_init__(self) -> None:
         families = {
@@ -572,12 +635,34 @@ class ModelSpec:
             or not isinstance(self.limits, ExpressionLimits)
         ):
             raise ModelValidationError("invalid model name or limits")
+        groups = {}
+        if self.default_estimate:
+            if self.regressions:
+                raise ModelValidationError(
+                    "estimate and regressions are mutually exclusive"
+                )
+            try:
+                groups = _selection_groups(self.equations, self.default_estimate)
+            except (TypeError, ValueError) as exc:
+                raise ModelValidationError(f"invalid default estimate: {exc}") from exc
+            object.__setattr__(self, "default_estimate", tuple(groups.items()))
+            object.__setattr__(
+                self,
+                "parameters",
+                _complete_parameters(self.parameters, _selected_names(groups)),
+            )
+        elif self.default_estimate != ():
+            raise ModelValidationError("invalid default estimate")
         all_names = [v.name for v in self.variables] + [p.name for p in self.parameters]
         if len(set(all_names)) != len(all_names):
             raise ModelValidationError("variable/parameter names collide")
         endo = {v.name for v in self.variables if v.role == "endo"}
-        outputs = [e.output for e in self.equations]
-        if not endo or len(set(outputs)) != len(outputs) or set(outputs) != endo:
+        by_output = {e.output: e for e in self.equations}
+        if (
+            not endo
+            or len(by_output) != len(self.equations)
+            or by_output.keys() != endo
+        ):
             raise ModelValidationError(
                 "each endogenous variable requires exactly one equation group"
             )
@@ -592,10 +677,15 @@ class ModelSpec:
                 raise ResourceLimitError(
                     "observation transformation lag exceeds model limit"
                 )
-            for expression in equation.expressions():
-                expanded += inspect_expression(
-                    expression, symbols, limits=self.limits
-                ).expanded_nodes
+            for expression, expected in equation._typed_expressions():
+                info = inspect_expression(expression, symbols, limits=self.limits)
+                if info.kind != expected:
+                    raise ModelValidationError(
+                        "branch conditions must be boolean"
+                        if expected == "bool"
+                        else "equation expressions must be real"
+                    )
+                expanded += info.expanded_nodes
                 if expanded > self.limits.expanded_nodes:
                     raise ResourceLimitError(
                         "model expanded-expression budget exceeded"
@@ -608,20 +698,14 @@ class ModelSpec:
                         raise ModelValidationError(
                             "polynomial coefficients must be declared parameters"
                         )
-            numeric = (
-                (equation.expression,)
-                if equation.expression is not None
-                else tuple(b.expression for b in equation.branches)
-            )
-            if any(
-                validate_expression(x, limits=self.limits) != "real" for x in numeric
-            ):
-                raise ModelValidationError("equation expressions must be real")
-            if any(
-                validate_expression(b.when, limits=self.limits) != "bool"
-                for b in equation.branches
-            ):
-                raise ModelValidationError("branch conditions must be boolean")
+            if equation.output in groups:
+                missing = set(groups[equation.output]) - _coefficient_references(
+                    equation, self.limits
+                )
+                if missing:
+                    raise ModelValidationError(
+                        f"estimated parameters {sorted(missing)} absent from equation {equation.output!r}"
+                    )
         names = [r.name for r in self.restrictions]
         if len(set(names)) != len(names):
             raise ModelValidationError("restriction names must be unique")
@@ -634,12 +718,11 @@ class ModelSpec:
         if len(set(constraints)) != len(constraints):
             raise ModelValidationError("path constraint names must be unique")
         for constraint in self.path_constraints:
-            expanded += inspect_expression(
+            info = inspect_expression(
                 constraint.expression, symbols, limits=self.limits
-            ).expanded_nodes
-            if validate_expression(
-                constraint.expression, symbols, limits=self.limits
-            ) != ("bool" if constraint.relation == "predicate" else "real"):  # type: ignore[arg-type]
+            )
+            expanded += info.expanded_nodes
+            if info.kind != ("bool" if constraint.relation == "predicate" else "real"):
                 raise ModelValidationError(
                     "constraint expression type disagrees with its relation"
                 )
@@ -657,41 +740,38 @@ class ModelSpec:
                 raise ModelValidationError(
                     "regression refers to an unknown restriction"
                 )
-            equation = self.equation(regression.equation)
+            equation = by_output[regression.equation]
             estimated = set(regression.estimate)
             if equation.branches and regression.conditional_sample is None:
                 raise ModelValidationError(
                     "conditional regression needs an explicit observed sample mask"
                 )
-            for expression in (
-                (equation.expression,)
-                if equation.expression is not None
-                else tuple(b.expression for b in equation.branches)
-            ):
-                if not is_affine(expression, estimated):
+            for expression, kind in equation._typed_expressions():
+                if kind == "real" and not is_affine(expression, estimated):
                     raise ModelValidationError(
                         "regression must be affine in estimated parameters"
                     )
             conditions = tuple(b.when for b in equation.branches)
             if regression.conditional_sample is not None:
-                expanded += inspect_expression(
-                    regression.conditional_sample, symbols, limits=self.limits
-                ).expanded_nodes
-                conditions += (regression.conditional_sample,)
+                mask = regression.conditional_sample
+                info = inspect_expression(mask, symbols, limits=self.limits)
+                expanded += info.expanded_nodes
+                if info.kind != "bool":
+                    raise ModelValidationError(
+                        "regression sample condition must be boolean"
+                    )
+                conditions += (mask,)
             for condition in conditions:
-                if validate_expression(
-                    condition, symbols, limits=self.limits
-                ) != "bool" or estimated.intersection(temporal_references(condition)):  # type: ignore[arg-type]
+                if estimated.intersection(temporal_references(condition)):
                     raise ModelValidationError(
                         "regression conditions cannot depend on estimated parameters"
                     )
             for instrument in regression.instruments:
-                expanded += inspect_expression(
-                    instrument, symbols, limits=self.limits
-                ).expanded_nodes
-                if validate_expression(
-                    instrument, symbols, limits=self.limits
-                ) != "real" or estimated.intersection(temporal_references(instrument)):  # type: ignore[arg-type]
+                info = inspect_expression(instrument, symbols, limits=self.limits)
+                expanded += info.expanded_nodes
+                if info.kind != "real" or estimated.intersection(
+                    temporal_references(instrument)
+                ):
                     raise ModelValidationError(
                         "instrument must be real and independent of estimated parameters"
                     )

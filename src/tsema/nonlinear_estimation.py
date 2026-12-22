@@ -18,14 +18,13 @@ from scipy.optimize import least_squares
 from ._estimation_selection import (
     check_joint_selection,
     equation_parameters,
-    parameter_names,
 )
 from .errors import ConvergenceError, IdentificationError, ModelValidationError
 from .estimation import _check_fixed_equalities
 from .evaluation import Value, evaluate
 from .expressions import Reference
 from .joint_estimation import JointFit
-from .model import ModelSpec
+from .model import ModelSpec, _parameter_names, _selected_names
 from .numerics import FloatArray, finite_array, rank
 from .time import PeriodIndex
 
@@ -288,8 +287,9 @@ def fit_nonlinear(
         Parameter tuple for all selected equations, or a mapping from equations
         to parameter tuples. A mapping also selects equations and must list
         shared estimated names in every
-        equation that uses them; mutually exclusive with equations. None uses
-        the initial mapping's names. Calibrate other parameters. Default is None.
+        equation that uses them. A mapping excludes the equations argument.
+        Omit both to use the model selection if present. Calibrate other
+        parameters. Default is None.
     equations : tuple[str, ...] | None, optional
         Endogenous equation names in residual order. None selects all equations
         unless estimate is a mapping. Default is None.
@@ -305,28 +305,28 @@ def fit_nonlinear(
 
     Notes
     -----
-    Without an estimate selection, the initial mapping selects parameters and
-    equations defaults to all model equations. An estimate mapping selects both
+    When neither a call nor the model selects coefficients, initial supplies
+    their names and all equations are used unless equations is provided. An estimate mapping selects both
     coefficients and equations. Every selected period is used. Bounds come from Parameter;
     coefficient equalities involving estimated parameters require explicit model
     reparameterization. AR/IV declarations are not silently converted to NLS.
     """
-    if isinstance(estimate, Mapping):
+    if isinstance(estimate, Mapping) or (
+        estimate is None and equations is None and model.default_estimate
+    ):
         if equations is not None:
             raise ModelValidationError(
                 "an estimate mapping and equations are mutually exclusive"
             )
         groups = equation_parameters(model, estimate)
         check_joint_selection(model, groups)
-        names = tuple(
-            dict.fromkeys(n for selected in groups.values() for n in selected)
-        )
+        names = _selected_names(groups)
         outputs = tuple(groups)
     else:
         names = (
             tuple(initial)
             if estimate is None
-            else parameter_names(estimate, label="estimate")
+            else _parameter_names(estimate, label="estimate")
         )
         outputs = model.endogenous if equations is None else tuple(equations)
     declared = {p.name: p for p in model.parameters}
