@@ -65,4 +65,20 @@ assert activity.values.tolist() == [5, 10, 20, 40]
 TSEMA returns a new series so that original values, labels and metadata remain
 unchanged.
 
+## Compare series by period
+
+```python
+from tsema import Dataset
+
+print(activity)
+print(Dataset({"activity": activity, "change": changes}))
+```
+
+The header shows `Q` for quarterly observations. The first change appears as
+`—` because the change series starts in 2021 Q3. A missing observation within
+a series appears as `NaN`. For large datasets, `…` marks omitted rows or columns.
+
+If the series use different calendars, the table lists each series' frequency,
+start, end and observation count. Printing leaves the data unchanged.
+
 Next, [solve a model](models.md) that generates an activity path.

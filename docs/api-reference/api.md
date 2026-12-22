@@ -1105,6 +1105,13 @@ A frozen mapping of unique series names; mixed calendars are explicit.
   Descriptive scalar metadata, copied into an immutable mapping. Default
   is None.
 
+**Notes**
+
+Printing shows up to 12 periods and 6 series on a shared calendar.
+NaN denotes a missing observation and an em dash denotes a period
+outside a series' support. Mixed calendars show up to 12 series with
+their frequencies, support and counts. An ellipsis marks omissions.
+
 **Examples**
 
 ```pycon
@@ -7068,6 +7075,8 @@ Validate a label or matching Period and construct a typed value.
 
 - **`label`** (object)
   Calendar-qualified year/period label or supported civil label.
+  Annual partitions accept both displayed text such as "(2026, 1)"
+  and encoded text such as "2026-P01".
 
 **Returns**
 

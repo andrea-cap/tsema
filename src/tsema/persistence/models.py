@@ -562,7 +562,7 @@ def save_model(
         record = {
             "name": name,
             "calendar": calendar_record(series.calendar),
-            "start": str(series.index.first),
+            "start": series.index.first._encoded_label(),
             "length": len(series),
             **metadata_record(series.metadata),
         }

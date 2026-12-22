@@ -25,6 +25,10 @@ Scalar = str | int | float | bool | None
 FloatArray = NDArray[np.float64]
 
 
+def _format_value(value: float) -> str:
+    return "NaN" if math.isnan(value) else format(value, ".8g")
+
+
 def _restore_series(
     values: FloatArray, index: PeriodIndex, metadata: Mapping[str, Scalar]
 ) -> Series:
@@ -265,7 +269,7 @@ class Series:
         if isinstance(key, date):
             return self.at(self.calendar.containing(key))
         if isinstance(key, str):
-            if "/" not in key and ("-P" in key or "-W" in key):
+            if "/" not in key and ("-P" in key or "-W" in key or key.startswith("(")):
                 return self.at(self.calendar.period(key))
             if "/" not in key and len(key) == 10:
                 return self.at(self._date_endpoint(key, False))
@@ -1000,9 +1004,11 @@ class Series:
         return f"Series({self.values.tolist()!r}, index={self.index!r}, metadata={dict(self.metadata)!r})"
 
     def __str__(self) -> str:
-        rows = [f"Series [{self.calendar.id}] ({len(self)} observations)"]
+        rows = [
+            f"Series [{self.calendar._frequency_label()}] ({len(self)} observations)"
+        ]
         rows.extend(
-            f"{p.label}: {'missing' if np.isnan(v) else format(float(v), '.8g')}"
+            f"{p}: {_format_value(float(v))}"
             for p, v in zip(self.index, self.values, strict=True)
         )
         return "\n".join(rows)

@@ -293,7 +293,7 @@ def test_three_quarters_support_estimation_and_naive_but_not_seasonal_benchmark(
     assert {row[3] for row in result.accuracy.rows} == {1}
     with pytest.raises(
         ts.ModelValidationError,
-        match=r"origin 2020-P03: benchmark seasonal_naive.*2019-P04",
+        match=r"origin \(2020, 3\): benchmark seasonal_naive.*\(2019, 4\)",
     ):
         ts.backtest(model, data, **kwargs)
     only_model = ts.backtest(model, data, **kwargs, benchmarks=())
@@ -325,7 +325,7 @@ def test_missing_seasonal_value_identifies_origin_benchmark_and_required_quarter
     )
     with pytest.raises(
         ts.ModelValidationError,
-        match=r"origin 2005-P04: benchmark seasonal_naive.*2005-P01",
+        match=r"origin \(2005, 4\): benchmark seasonal_naive.*\(2005, 1\)",
     ):
         ts.backtest(
             model,
@@ -420,7 +420,8 @@ def test_missing_naive_origin_value_names_benchmark_and_required_period():
         {"y": ts.Series([1.0, 2.0, np.nan, 4.0], start=(2020, 1), freq="Q")}
     )
     with pytest.raises(
-        ts.ModelValidationError, match=r"origin 2020-P03: benchmark naive.*2020-P03"
+        ts.ModelValidationError,
+        match=r"origin \(2020, 3\): benchmark naive.*\(2020, 3\)",
     ):
         ts.backtest(
             model,
@@ -475,10 +476,10 @@ def test_backtest_evaluation_errors_include_origin_variable_period_and_horizon(m
     )
     model = ts.Model.from_equations("y=mean", parameters={"mean": None})
     horizon = 1 if missing else 2
-    period = "2020-P04" if missing else "2021-P01"
+    period = r"\(2020, 4\)" if missing else r"\(2021, 1\)"
     with pytest.raises(
         ts.ModelValidationError,
-        match=rf"origin 2020-P03: evaluation y at {period}, horizon {horizon}",
+        match=rf"origin \(2020, 3\): evaluation y at {period}, horizon {horizon}",
     ):
         ts.backtest(
             model,

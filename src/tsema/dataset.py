@@ -15,8 +15,30 @@ from numpy.typing import ArrayLike
 
 from ._name_selection import select_names
 from .errors import CalendarMismatch
-from .series import Scalar, Series, _support, metadata_copy, real_array
+from .series import Scalar, Series, _format_value, _support, metadata_copy, real_array
 from .time import Calendar
+
+
+def _preview(size: int, limit: int) -> Iterator[int | None]:
+    """Mark omitted rows or columns with one gap."""
+    if size <= limit:
+        yield from range(size)
+    else:
+        yield from range(limit // 2)
+        yield None
+        yield from range(size - limit // 2, size)
+
+
+def _table(title: str, rows: list[list[str]]) -> str:
+    widths = [max(map(len, column)) for column in zip(*rows, strict=True)]
+    lines = [title, ""]
+    for row in rows:
+        cells = [row[0].ljust(widths[0])]
+        cells.extend(
+            cell.rjust(width) for cell, width in zip(row[1:], widths[1:], strict=True)
+        )
+        lines.append("  ".join(cells))
+    return "\n".join(lines)
 
 
 def _restore_dataset(
@@ -109,6 +131,13 @@ class Dataset(Mapping[str, Series]):
         Descriptive scalar metadata, copied into an immutable mapping. Default
         is None.
 
+    Notes
+    -----
+    Printing shows up to 12 periods and 6 series on a shared calendar.
+    NaN denotes a missing observation and an em dash denotes a period
+    outside a series' support. Mixed calendars show up to 12 series with
+    their frequencies, support and counts. An ellipsis marks omissions.
+
     Examples
     --------
     >>> from tsema import Series
@@ -145,6 +174,59 @@ class Dataset(Mapping[str, Series]):
 
     def __len__(self) -> int:
         return len(self._data)
+
+    def __str__(self) -> str:
+        if not self:
+            return "Dataset (0 series)"
+        calendar = next(iter(self.values())).calendar
+        names = list(self)
+        if any(s.calendar != calendar for s in self.values()):
+            rows = [["Series", "Freq", "Start", "End", "Obs"]]
+            for i in _preview(len(self), 12):
+                if i is None:
+                    rows.append(["…"] * 5)
+                    continue
+                name = names[i]
+                s = self[name]
+                rows.append(
+                    [
+                        name,
+                        s.calendar._frequency_label(),
+                        str(s.index.first),
+                        str(s.index.last) if len(s) else "—",
+                        str(len(s)),
+                    ]
+                )
+            return _table(f"Dataset ({len(self)} series)", rows)
+
+        # Only look up visible cells, even for widely separated supports.
+        starts = {name: s.index.first.ordinal for name, s in self.items() if len(s)}
+        first = min(starts.values(), default=0)
+        stop = max(
+            (start + len(self[name]) for name, start in starts.items()), default=0
+        )
+        columns = [names[i] if i is not None else None for i in _preview(len(self), 6)]
+        rows = [["Period", *(name or "…" for name in columns)]]
+        for offset in _preview(stop - first, 12):
+            if offset is None:
+                rows.append(["…"] * len(rows[0]))
+                continue
+            ordinal = first + offset
+            row = [str(calendar.from_ordinal(ordinal))]
+            for column in columns:
+                if column is None:
+                    row.append("…")
+                    continue
+                series = self[column]
+                pos = ordinal - starts[column] if len(series) else -1
+                row.append(
+                    _format_value(float(series.values[pos]))
+                    if 0 <= pos < len(series)
+                    else "—"
+                )
+            rows.append(row)
+        title = f"Dataset [{calendar._frequency_label()}] ({stop - first} periods, {len(self)} series)"
+        return _table(title, rows)
 
     def __reduce__(self) -> tuple[object, tuple[object, ...]]:
         """Serialize named series and metadata without serializing mapping proxies."""

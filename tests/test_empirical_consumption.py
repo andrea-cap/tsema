@@ -82,4 +82,4 @@ def test_empirical_output_qualifies_classical_and_two_step_inference():
     assert "first-stage long-run relation is treated as fixed" in result.stdout
     assert "adjustment-coefficient p-value is NOT a cointegration test" in result.stdout
     assert "limit nominal coefficient p-values" in result.stdout
-    assert "1959-P02 / 1990-P04" in result.stdout
+    assert "Sample: (1959, 2) / (1990, 4)" in result.stdout

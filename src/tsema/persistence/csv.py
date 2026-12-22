@@ -19,15 +19,6 @@ from ..time import Calendar, Period, PeriodIndex
 from ._documents import read_bytes
 
 
-def _frequency_header(calendar: Calendar) -> str:
-    """Use ordinary frequency codes unless the calendar needs qualification."""
-    codes = {1: "Y", 2: "S", 4: "Q", 12: "M", 53: "W", 366: "D"}
-    count = calendar.periods_per_year
-    if count is not None and Calendar.from_frequency(count) == calendar:
-        return codes.get(count, str(count))
-    return calendar.id
-
-
 def _header_calendar(token: str) -> Calendar:
     token = token.strip()
     if token in {"gregorian-day", "iso-week"}:
@@ -308,7 +299,7 @@ def csv_text(
         [
             cell
             for name, s in data.items()
-            for cell in ("year", _frequency_header(s.calendar), name)
+            for cell in ("year", s.calendar._frequency_label(), name)
         ]
     )
     for i in range(max((max(1, len(s)) for s in data.values()), default=0)):

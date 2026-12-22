@@ -34,7 +34,7 @@ def test_month_partition_preserves_actual_january_day_counts(parts, expected, tm
         assert calendar.from_ordinal(p.ordinal) == p
     target = write_csv(Dataset({"days": result}), tmp_path / "dataset.csv")
     assert read_csv(target)["days"].calendar == calendar
-    assert str(result.index.first) == "2032-P01"
+    assert str(result.index.first) == "(2032, 1)"
 
 
 def test_month_partition_handles_leap_february_and_year_rollover():

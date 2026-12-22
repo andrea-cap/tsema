@@ -31,7 +31,7 @@ def test_series_display_uses_calendar_labels(capsys):
     print(daily)
 
     lines = capsys.readouterr().out.splitlines()
-    assert lines[1:3] == ["(2023, 4): 3", "(2024, 1): missing"]
+    assert lines[1:3] == ["(2023, 4): 3", "(2024, 1): NaN"]
     assert lines[-1] == "2024-02-29: 5"
 
 

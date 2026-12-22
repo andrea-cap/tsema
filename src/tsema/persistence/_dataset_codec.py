@@ -22,7 +22,7 @@ def dataset_record(data: Dataset, *, include_values: bool = True) -> dict[str, A
             {
                 "name": name,
                 "calendar": s.calendar.id,
-                "start": str(s.index.first),
+                "start": s.index.first._encoded_label(),
                 **(
                     {"values": [None if np.isnan(v) else float(v) for v in s.values]}
                     if include_values

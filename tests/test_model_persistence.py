@@ -87,6 +87,8 @@ def test_examples_round_trip_preserves_analytical_response(tmp_path, layout):
     np.testing.assert_allclose(response(separate), [4, 6, 8, 10], atol=1e-9)
     path = tmp_path / "saved.toml"
     source.to_file(path, layout=layout)
+    if layout == "inline":
+        assert "2019-P04" in path.read_text()
     assert not list(tmp_path.rglob("*.json"))
     restored = Model.from_file(path)
     assert_semantic_equal(restored, source)

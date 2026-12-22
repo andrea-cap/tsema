@@ -41,6 +41,12 @@ days or ISO weeks; see [civil calendars](#annual-clocks-and-civil-calendars).
 
 ### Labels and explicit indices
 
+Printed series, estimation summaries and diagnostic messages use `(year, period)`
+for annual partitions, including the 53-week and 366-day calendars. Civil dates
+and ISO weeks retain ISO notation, such as `2026-01-15` and `2026-W03`.
+TOML and pandas string indices use parseable labels such as `2026-P01`.
+Native CSV stores the year and period in separate columns.
+
 Position `i` belongs to `index.first.shift(i)`. Positional slices exclude their
 stop; labelled period ranges include both endpoints.
 

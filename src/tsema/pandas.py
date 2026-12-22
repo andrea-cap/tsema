@@ -129,7 +129,7 @@ def to_frame(
             else:
                 labels = pd.PeriodIndex([], freq=frequency, name="period")
         else:
-            labels = pd.Index([str(p) for p in periods], name="period")
+            labels = pd.Index([p._encoded_label() for p in periods], name="period")
         frame = pd.DataFrame(
             {name: s.values.copy() for name, s in aligned.items()}, index=labels
         )

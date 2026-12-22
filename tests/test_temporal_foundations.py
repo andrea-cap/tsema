@@ -435,7 +435,7 @@ def test_inspection_display_and_empty_metadata():
     series = make([np.nan, -240, 3])
     assert series.inspect()["magnitude"] == 2
     assert series.inspect()["missing"] == 1
-    assert "missing" in str(series) and "fixed:4" in str(series)
+    assert "NaN" in str(series) and "Series [Q]" in str(series)
     assert "PeriodIndex" in repr(series)
     assert make([0]).inspect()["magnitude"] == 0
     assert make([np.nan]).inspect()["magnitude"] is None
@@ -443,3 +443,74 @@ def test_inspection_display_and_empty_metadata():
         Series.empty(calendar=series.calendar, origin=(2012, 1)).inspect()["end"]
         is None
     )
+
+
+@pytest.mark.parametrize("freq", ["Y", "S", "Q", "M", "W", "D", 24, 36, 7])
+def test_period_and_series_display(freq):
+    series = Series([1.25], start=(2026, 1), freq=freq)
+    assert str(series.index.first) == "(2026, 1)"
+    assert series[str(series.index.first)] == series["2026-P01"] == 1.25
+    assert str(series).startswith(f"Series [{freq}]")
+    assert "(2026, 1): 1.25" in str(series)
+
+
+@pytest.mark.parametrize(
+    "calendar,label,expected",
+    [
+        (Calendar.iso_week(), (2026, 3), "2026-W03"),
+        (Calendar.gregorian_day(), date(2026, 1, 15), "2026-01-15"),
+        (Calendar.fixed(53), (2026, 1), "(2026, 1)"),
+    ],
+)
+def test_explicit_calendars_keep_unambiguous_labels(calendar, label, expected):
+    series = Series([2], index=PeriodIndex(calendar, label, 1))
+    assert str(series.index.first) == expected
+    assert f"[{calendar.id}]" in str(series)
+    assert expected in str(Dataset({"x": series}))
+
+
+def test_dataset_display_distinguishes_missing_and_unsupported():
+    data = Dataset({"x": make([1, np.nan]), "y": make([3], (2012, 2)), "z": make([])})
+    assert [line.split() for line in str(data).splitlines()[2:]] == [
+        ["Period", "x", "y", "z"],
+        ["(2012,", "1)", "1", "—", "—"],
+        ["(2012,", "2)", "NaN", "3", "—"],
+    ]
+    assert "PeriodIndex" in repr(data)
+    assert str(Dataset({})) == "Dataset (0 series)"
+    assert "0 periods" in str(Dataset({"z": make([])}))
+
+
+def test_dataset_display_mixed_calendars():
+    data = Dataset({"x": make([1, 2]), "y": make([], count=12)})
+    lines = [" ".join(line.split()) for line in str(data).splitlines()]
+    assert lines[2:] == [
+        "Series Freq Start End Obs",
+        "x Q (2012, 1) (2012, 2) 2",
+        "y M (2012, 1) — 0",
+    ]
+
+
+def test_dataset_display_bounds_both_axes_without_alignment(monkeypatch):
+    def fail(*args, **kwargs):
+        pytest.fail("display must not align the entire dataset")
+
+    monkeypatch.setattr(Dataset, "align", fail)
+    data = Dataset({f"x{i}": make([1], (1 if i == 0 else 9999, 1)) for i in range(10)})
+    text = str(data)
+    assert len(text.splitlines()) == 16
+    assert "(1, 1)" in text and "(9999, 1)" in text
+    assert "x0" in text and "x9" in text and "…" in text and "x5" not in text
+
+
+@pytest.mark.parametrize("freq,index", [("Q", "label"), ("D", "period")])
+def test_pandas_encoded_labels_round_trip(freq, index):
+    pytest.importorskip("pandas")
+    from tsema.pandas import from_frame, to_frame
+
+    s = Series([1, 2], start=(2026, 1), freq=freq)
+    frame = to_frame(Dataset({"x": s}), index=index)
+    assert list(frame.index) == ["2026-P01", "2026-P02"]
+    restored = from_frame(frame, calendar=s.calendar)["x"]
+    assert restored.index == s.index
+    np.testing.assert_array_equal(restored.values, s.values)

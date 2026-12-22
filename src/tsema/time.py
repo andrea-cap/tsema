@@ -6,6 +6,7 @@ calendar membership and temporal boundaries."""
 
 from __future__ import annotations
 
+import re
 from calendar import isleap, monthrange
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -15,6 +16,7 @@ from numbers import Integral
 from .errors import BoundaryError, CalendarMismatch, InvalidIndex
 
 Label = tuple[int, int] | date
+_FREQUENCIES = {"Y": 1, "S": 2, "Q": 4, "M": 12, "W": 53, "D": 366}
 
 
 def integer(value: object, name: str) -> int:
@@ -113,9 +115,8 @@ class Calendar:
         days and ISO weeks require their explicit calendar constructors.
         """
         if isinstance(freq, str):
-            codes = {"Y": 1, "S": 2, "Q": 4, "M": 12, "W": 53, "D": 366}
             try:
-                freq = codes[freq.strip().upper()]
+                freq = _FREQUENCIES[freq.strip().upper()]
             except KeyError as exc:
                 raise InvalidIndex(
                     "freq must be a positive integer or Y/S/Q/M/W/D"
@@ -201,6 +202,15 @@ class Calendar:
             else self.kind
         )
 
+    def _frequency_label(self) -> str:
+        """Use a short code or count only when it identifies this calendar."""
+        count = self.periods_per_year
+        if count is None or Calendar.from_frequency(count) != self:
+            return self.id
+        return next(
+            (code for code, n in _FREQUENCIES.items() if n == count), str(count)
+        )
+
     def period(self, label: object) -> Period:
         """Validate a label or matching Period and construct a typed value.
 
@@ -208,6 +218,8 @@ class Calendar:
         ----------
         label : object
             Calendar-qualified year/period label or supported civil label.
+            Annual partitions accept both displayed text such as "(2026, 1)"
+            and encoded text such as "2026-P01".
 
         Returns
         -------
@@ -218,29 +230,25 @@ class Calendar:
             if label.calendar != self:
                 raise CalendarMismatch(f"{label.calendar.id} differs from {self.id}")
             return label
-        if self.kind in {"year-day", "year-week"}:
-            if isinstance(label, str) and "-P" not in label:
-                try:
-                    label = date.fromisoformat(label)
-                except ValueError as exc:
-                    raise InvalidIndex("invalid annual date label") from exc
-            if type(label) is date:
-                return self.containing(label)
         if isinstance(label, str):
             try:
                 if self.kind == "gregorian-day":
                     label = date.fromisoformat(label)
+                elif self.periods_per_year is not None and label.startswith("("):
+                    match = re.fullmatch(r"\(([0-9]{1,4}), ([0-9]+)\)", label)
+                    if match is None:
+                        raise ValueError("expected (year, period)")
+                    label = (int(match[1]), int(match[2]))
+                elif self.kind in {"year-day", "year-week"} and "-P" not in label:
+                    label = date.fromisoformat(label)
                 else:
-                    marker = (
-                        "-P"
-                        if self.kind
-                        in {"fixed", "month-partition", "year-day", "year-week"}
-                        else "-W"
-                    )
+                    marker = "-W" if self.kind == "iso-week" else "-P"
                     year_text, part_text = label.split(marker)
                     label = (int(year_text), int(part_text))
             except (ValueError, TypeError) as exc:
                 raise InvalidIndex(f"invalid {self.id} label {label!r}") from exc
+        if self.kind in {"year-day", "year-week"} and type(label) is date:
+            return self.containing(label)
         if self.kind == "gregorian-day":
             if type(label) is not date:
                 raise InvalidIndex("daily labels must be dates or ISO date strings")
@@ -470,15 +478,17 @@ class Period:
         return self if steps == 0 else self.calendar.from_ordinal(self.ordinal + steps)
 
     def __str__(self) -> str:
+        if self.calendar.kind in {"gregorian-day", "iso-week"}:
+            return self._encoded_label()
+        return str(self.label)
+
+    def _encoded_label(self) -> str:
+        """Return the text label accepted by Calendar.period for data exchange."""
         if isinstance(self.label, date):
             return self.label.isoformat()
-        marker = (
-            "P"
-            if self.calendar.kind
-            in {"fixed", "month-partition", "year-day", "year-week"}
-            else "W"
-        )
-        return f"{self.label[0]:04}-{marker}{self.label[1]:02}"
+        marker = "W" if self.calendar.kind == "iso-week" else "P"
+        year, part = self.label
+        return f"{year:04}-{marker}{part:02}"
 
     def __lt__(self, other: Period) -> bool:
         if not isinstance(other, Period):
